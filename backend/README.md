@@ -91,8 +91,8 @@ the updated list.
   opening to any of four sides; the notch is ignored. A mark that completes one U
   scores it and disables its cells. A mark that completes several keeps the turn,
   in the `choose` phase, until the player picks one with `choose_u`.
-- **Leaving**: `leave_game` or a disconnect removes the player from the turn
-  order. Their cells and score stay, but they cannot win. If they had the turn it
+- **Leaving**: `leave_game`, a disconnect or an expulsion for inactivity (see
+  [Inactivity](#inactivity)) removes the player from the turn order. Their cells and score stay, but they cannot win. If they had the turn it
   passes, and a pending choice scores nothing. The others get `game_state`, or
   just `game_over` if only one of them is left. During a vote, see
   [Voting to end the game](#voting-to-end-the-game).
@@ -138,6 +138,32 @@ every player has their own clock, and the server alone decides the time.
   move that arrives within that time is accepted. A clock never shows less than
   0. A move that arrives after the turn was lost gets `not_your_turn`.
 
+### Inactivity
+
+Every player of a started game, whatever its timer mode, has an inactivity
+counter of 60 seconds, kept by the server and never sent to anyone.
+
+- **Running**: the counter runs only on its player's turn, in the `mark` or
+  `choose` phase, with no vote open and no alert open for that player. At every
+  other moment it keeps its value.
+- **Reset**: a turn that ends with a move of the player's own (a mark that
+  completes at most one U, or a `choose_u`) puts it back to 60 seconds. A turn
+  lost to the clock, or a U chosen by the server, leaves it frozen: it resumes
+  from the same value on the player's next turn.
+- **Alert**: when it reaches 0, that player alone gets `inactivity_alert`. The
+  alert lasts 20 seconds whatever happens to the turn, and counts as one of the
+  player's alerts in this game, answered or not.
+- **Answer**: `still_here` closes the open alert, puts the counter back to 60
+  seconds and gets `inactivity_cleared`. An answer within the grace window of
+  500 ms after the alert ends is accepted. Without an open alert, or without a
+  started game, `still_here` gets no reply.
+- **Expulsion**: the player is expelled when their alert ends unanswered, when
+  their counter reaches 0 a second time in the same turn, or when it reaches 0
+  after they already received 2 alerts. They leave the game like a player who
+  leaves, get `removed_for_inactivity`, and the server closes their connection
+  with close code 4000. Everyone still in the game gets `player_removed` and then
+  `game_state`, or just `game_over` if only one of them is left.
+
 ### Voting to end the game
 
 - **Proposing**: on their turn, in the `mark` phase, a player with attempts left
@@ -178,6 +204,7 @@ every player has their own clock, and the server alone decides the time.
 | `choose_u` | `index` in the `candidates` of the last state |
 | `propose_end` | none. Opens a vote to end the game. |
 | `vote_end` | `end`: boolean, `true` to end the game, `false` to keep playing |
+| `still_here` | none. Answers an open inactivity alert. See [Inactivity](#inactivity). |
 
 Field rules:
 
@@ -201,9 +228,13 @@ Field rules:
 | `game_closed` | none. The host cancelled or disconnected before the start; this connection is no longer in a game. |
 | `games_list` | `games`: list of games, each with the same fields as `game` in `game_created`. Waiting games come first, then games in progress; each group is newest first. |
 | `game_started` | `state`: see [Game state](#game-state) |
-| `game_state` | `state`: see [Game state](#game-state). Sent after a move, a proposal or a vote, after a vote failed, after a player left and after a clock ran out. |
+| `game_state` | `state`: see [Game state](#game-state). Sent after a move, a proposal or a vote, after a vote failed, after a player left or was expelled and after a clock ran out. |
 | `vote_failed` | `proposer`, `endVotes`, `continueVotes`. A vote to end failed; a `game_state` follows. |
 | `turn_timed_out` | `player`: who ran out of time and lost the turn. A `game_state` follows. |
+| `inactivity_alert` | `seconds`: how long the alert waits for `still_here` (20). Sent only to the idle player. |
+| `inactivity_cleared` | none. The alert was answered in time. |
+| `removed_for_inactivity` | none. This player was expelled for inactivity; the server then closes the connection with code 4000. |
+| `player_removed` | `player`: who was expelled for inactivity. A `game_state` follows, or only `game_over`. |
 | `game_over` | `winners` (names; several make a draw), `scores` (`{name: points}`, every player), `reason` (`board_full`, `last_player` or `vote`), `board` (the final one, as in the game state). This connection is no longer in a game. |
 | `error` | `code`, plus `field` for input errors |
 

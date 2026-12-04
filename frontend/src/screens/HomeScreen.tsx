@@ -3,6 +3,16 @@ import { TIMER_LABELS } from '../game/validation'
 import { colorLabel } from './colorLabel'
 import { GamepadIcon, GridIcon, LockIcon } from './icons'
 
+// What the disconnected lobby says, by why the connection was closed.
+const DISCONNECTED_MESSAGES: Record<
+  NonNullable<LobbyState['reason']> | 'lost',
+  string
+> = {
+  idle: 'You were disconnected for inactivity.',
+  removed: 'You were removed from the game for inactivity.',
+  lost: "Can't reach the server.",
+}
+
 interface HomeScreenProps {
   lobby: LobbyState
   onCreateGame: () => void
@@ -54,11 +64,7 @@ function OpenGames({
     case 'disconnected':
       return (
         <>
-          <p>
-            {lobby.reason === 'idle'
-              ? 'You were disconnected for inactivity.'
-              : "Can't reach the server."}
-          </p>
+          <p>{DISCONNECTED_MESSAGES[lobby.reason ?? 'lost']}</p>
           <button type="button" onClick={onRetry}>
             Retry
           </button>

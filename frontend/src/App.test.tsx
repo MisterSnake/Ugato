@@ -1311,3 +1311,152 @@ describe('App inactivity without a live connection', () => {
     expect(idleAlert()).not.toBeInTheDocument()
   })
 })
+
+const REMOVAL_ALERT = "You'll be removed from the game for inactivity"
+const removalAlert = () =>
+  screen.queryByRole('alertdialog', { name: REMOVAL_ALERT })
+const hereButton = () => screen.getByRole('button', { name: "I'm here" })
+
+describe('App inactivity alert during a game', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  async function alertAna() {
+    const app = await startAsPlayer()
+    receive(app.server, { type: 'inactivity_alert', seconds: 20 })
+    return app
+  }
+
+  it('shows the alert with a countdown and a focused "I\'m here"', async () => {
+    await alertAna()
+
+    expect(removalAlert()).toHaveTextContent('Removing in 20 s')
+    expect(hereButton()).toHaveFocus()
+    advance(5_000)
+    expect(removalAlert()).toHaveTextContent('Removing in 15 s')
+  })
+
+  it('makes the board ignore clicks', async () => {
+    const { server } = await alertAna()
+    const sent = server.sent.length
+
+    clickCell(2, 3)
+
+    expect(server.sent).toHaveLength(sent)
+    expect(turnBar().closest('[inert]')).not.toBeNull()
+  })
+
+  it('sends still_here and closes on "I\'m here"', async () => {
+    const { server, user } = await alertAna()
+
+    await user.click(hereButton())
+
+    expect(server.sent.at(-1)).toEqual({ type: 'still_here' })
+    expect(removalAlert()).not.toBeInTheDocument()
+    expect(turnBar().closest('[inert]')).toBeNull()
+  })
+
+  it('closes on inactivity_cleared', async () => {
+    const { server } = await alertAna()
+
+    receive(server, { type: 'inactivity_cleared' })
+
+    expect(removalAlert()).not.toBeInTheDocument()
+  })
+
+  it('stays open when the turn passes', async () => {
+    const { server } = await alertAna()
+    advance(3_000)
+
+    receive(server, { type: 'turn_timed_out', player: 'Ana' })
+    receive(server, { type: 'game_state', state: passed })
+
+    expect(removalAlert()).toHaveTextContent('Removing in 17 s')
+  })
+})
+
+describe('App player removed for inactivity', () => {
+  const ANA_REMOVED = 'Ana was removed for inactivity'
+
+  async function removeAna() {
+    const app = await startAsHost()
+    receive(app.server, { type: 'player_removed', player: 'Ana' })
+    receive(app.server, {
+      type: 'game_state',
+      state: { ...passed, leftPlayers: ['Ana'] },
+    })
+    return app
+  }
+
+  it('keeps the notice through the state sent with the removal', async () => {
+    await removeAna()
+
+    expect(screen.getByText(ANA_REMOVED)).toBeInTheDocument()
+  })
+
+  it('drops the notice after the next move', async () => {
+    const { server } = await removeAna()
+
+    receive(server, {
+      type: 'game_state',
+      state: { ...passed, leftPlayers: ['Ana'], lastMove: { row: 2, col: 3 } },
+    })
+
+    expect(screen.queryByText(ANA_REMOVED)).not.toBeInTheDocument()
+  })
+})
+
+describe('App removed from a game for inactivity', () => {
+  const REMOVED_MESSAGE = 'You were removed from the game for inactivity.'
+  const PLAYER_NOTICE = 'Connection lost, you left the game'
+
+  async function removeMe() {
+    const app = await startAsPlayer()
+    receive(app.server, { type: 'inactivity_alert', seconds: 20 })
+    receive(app.server, { type: 'removed_for_inactivity' })
+    act(() => app.server.simulateServerClose())
+    return app
+  }
+
+  it('closes the alert and shows why the lobby is disconnected', async () => {
+    await removeMe()
+
+    expect(removalAlert()).not.toBeInTheDocument()
+    expect(screen.getByText(REMOVED_MESSAGE)).toBeInTheDocument()
+    expect(screen.queryByText("Can't reach the server.")).not.toBeInTheDocument()
+    expect(screen.queryByText(PLAYER_NOTICE)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    expect(createGameButton()).toBeDisabled()
+    expect(window.sessionStorage).toHaveLength(0)
+  })
+
+  it('does not reconnect on its own, and Retry brings the list back', async () => {
+    const { user } = await removeMe()
+    const socketCount = FakeWebSocket.instances.length
+
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(FakeWebSocket.instances).toHaveLength(socketCount + 1)
+    const retried = FakeWebSocket.latest
+    act(() => retried.simulateOpen())
+    receiveGames(retried, [game])
+    expect(screen.getByText('Partida 1')).toBeInTheDocument()
+    expect(screen.queryByText(REMOVED_MESSAGE)).not.toBeInTheDocument()
+    expect(createGameButton()).toBeEnabled()
+  })
+
+  it('still reports a plain lost connection during play', async () => {
+    const { server } = await startAsPlayer()
+
+    act(() => server.simulateServerClose())
+
+    expectDisconnectedLobby()
+    expect(screen.getByRole('alert').textContent).toBe(PLAYER_NOTICE)
+    expect(screen.queryByText(REMOVED_MESSAGE)).not.toBeInTheDocument()
+  })
+})

@@ -10,12 +10,18 @@ from fastapi import APIRouter, Depends, WebSocket, status
 from app.games.fanout import send_to_each
 from app.games.lobby import LobbyHub, game_summary, get_lobby_hub, lobby_snapshot
 from app.games.match import (
+    ALERT_SECONDS,
+    IDLE_SECONDS,
     VOTE_SECONDS,
+    Alerted,
     EndReason,
+    Expelled,
     FailedVote,
     Match,
     TimedOut,
     game_over_payload,
+    get_alert_seconds,
+    get_idle_seconds,
     get_random,
     get_timer_modes,
     get_vote_seconds,
@@ -39,6 +45,8 @@ router = APIRouter()
 # A clock that reached 0 is only acted on this much later, so that a move sent
 # just in time still counts.
 GRACE_SECONDS = 0.5
+# The close code of a connection whose player was expelled for inactivity.
+REMOVED_FOR_INACTIVITY = 4000
 
 
 @dataclass(frozen=True)
@@ -50,6 +58,8 @@ class Timing:
         default_factory=lambda: TIMER_MODES
     )
     grace_seconds: float = GRACE_SECONDS
+    idle_seconds: float = IDLE_SECONDS
+    alert_seconds: float = ALERT_SECONDS
 
 
 def get_grace_seconds() -> float:
@@ -62,8 +72,12 @@ def get_timing(
         Mapping[TimerMode, TimerSettings | None], Depends(get_timer_modes)
     ],
     grace_seconds: Annotated[float, Depends(get_grace_seconds)],
+    idle_seconds: Annotated[float, Depends(get_idle_seconds)],
+    alert_seconds: Annotated[float, Depends(get_alert_seconds)],
 ) -> Timing:
-    return Timing(vote_seconds, timer_modes, grace_seconds)
+    return Timing(
+        vote_seconds, timer_modes, grace_seconds, idle_seconds, alert_seconds
+    )
 
 
 def parse_message(text: str | None) -> dict[str, Any] | None:
@@ -118,6 +132,12 @@ class Table:
     turn_timer: asyncio.Task[None] | None = None
     # The `clock_epoch` the turn timer was started for.
     turn_timer_epoch: int = 0
+    # Acts when the running inactivity counter reaches 0.
+    idle_timer: asyncio.Task[None] | None = None
+    # The `idle_epoch` the inactivity timer was started for.
+    idle_timer_epoch: int = 0
+    # Ends each open inactivity alert, by player.
+    alert_timers: dict[str, asyncio.Task[None]] = field(default_factory=dict)
 
     def stop_vote_timer(self) -> None:
         if self.vote_timer is not None:
@@ -128,6 +148,16 @@ class Table:
         if self.turn_timer is not None:
             self.turn_timer.cancel()
             self.turn_timer = None
+
+    def stop_idle_timer(self) -> None:
+        if self.idle_timer is not None:
+            self.idle_timer.cancel()
+            self.idle_timer = None
+
+    def stop_alert_timer(self, player: str) -> None:
+        timer = self.alert_timers.pop(player, None)
+        if timer is not None:
+            timer.cancel()
 
 
 # The timers that ran out and are still sending. No table holds them any more,
@@ -234,6 +264,8 @@ class ClientSession:
                 await self._play(lambda match, name: match.vote_end(name, end))
             case {"type": "leave_game"}:
                 await self._leave()
+            case {"type": "still_here"}:
+                await self._answer_alert()
             case _:
                 await send_error(self._websocket, "invalid_message")
 
@@ -258,15 +290,22 @@ class ClientSession:
         return game
 
     async def _quit_match(
-        self, role: PlayingRole, confirmation: dict[str, Any] | None = None
+        self,
+        role: PlayingRole,
+        confirmation: dict[str, Any] | None = None,
+        notice: dict[str, Any] | None = None,
     ) -> None:
-        """Leave a started game, which goes on without this connection."""
+        """Leave a started game, which goes on without this connection.
+
+        The others get the notice, if there is one, before the new state.
+        """
         self._role = None
         self._rooms.drop(role.game, self)
         match = role.game.match
         failed = match.leave(role.player.name)
         if match.result is None:
-            deliveries = self._update_deliveries(role.game, _vote_notice(failed))
+            notices = [n for n in (notice, _vote_notice(failed)) if n is not None]
+            deliveries = self._update_deliveries(role.game, *notices)
         else:
             deliveries = self._finish(role.game)
         self._sync_timers(role.game, role.table)
@@ -274,6 +313,25 @@ class ClientSession:
             deliveries.insert(0, (self._websocket, confirmation))
         await deliver(role.table.outbox, deliveries)
         await self._broadcast_lobby()
+
+    async def expel(self) -> None:
+        """Take this connection's player out of its game for inactivity.
+
+        The connection is then closed, so its own close finds no game to leave.
+        """
+        role = self._role
+        if not isinstance(role, PlayingRole):
+            return
+        await self._quit_match(
+            role,
+            confirmation={"type": "removed_for_inactivity"},
+            notice={"type": "player_removed", "player": role.player.name},
+        )
+        try:
+            await self._websocket.close(code=REMOVED_FOR_INACTIVITY)
+        except Exception:
+            # The connection may already be gone, which is what was wanted.
+            pass
 
     async def _leave(self) -> None:
         if isinstance(self._role, PlayingRole):
@@ -378,6 +436,8 @@ class ClientSession:
             vote_seconds=self._timing.vote_seconds,
             timer=game.timer,
             timer_modes=self._timing.timer_modes,
+            idle_seconds=self._timing.idle_seconds,
+            alert_seconds=self._timing.alert_seconds,
         )
         table = Table()
         for session, player in self._rooms.seats(game):
@@ -411,6 +471,21 @@ class ClientSession:
         # No await from the move to the delivery, so nothing can slip in between.
         await self._publish(role.game, role.table, _vote_notice(failed))
 
+    async def _answer_alert(self) -> None:
+        """Close this player's inactivity alert. Without one, say nothing.
+
+        A late answer is a normal race, not a mistake of the client.
+        """
+        role = self._role
+        if not isinstance(role, PlayingRole):
+            return
+        if role.game.match.answer_alert(role.player.name):
+            self._sync_timers(role.game, role.table)
+            await deliver(
+                role.table.outbox,
+                [(self._websocket, {"type": "inactivity_cleared"})],
+            )
+
     async def _publish(
         self, game: Game, table: Table, notice: dict[str, Any] | None
     ) -> None:
@@ -436,6 +511,8 @@ class ClientSession:
         """Make the timers match the game. It must follow every change."""
         self._sync_vote_timer(game, table)
         self._sync_turn_timer(game, table)
+        self._sync_idle_timer(game, table)
+        self._sync_alert_timers(game, table)
 
     def _sync_vote_timer(self, game: Game, table: Table) -> None:
         """Keep a timer running exactly while a vote is open."""
@@ -495,6 +572,80 @@ class ClientSession:
             notice = {"type": "turn_timed_out", "player": expired.player}
         await self._publish(game, table, notice)
 
+    def _sync_idle_timer(self, game: Game, table: Table) -> None:
+        """Keep a timer for the running inactivity counter, if there is one.
+
+        It has no grace window: that protects a move, and a move resets the
+        counter anyway.
+        """
+        deadline = game.match.inactivity_deadline()
+        if deadline is None:
+            table.stop_idle_timer()
+            return
+        epoch, seconds = deadline
+        if table.idle_timer is None or table.idle_timer_epoch != epoch:
+            table.stop_idle_timer()
+            table.idle_timer_epoch = epoch
+            table.idle_timer = asyncio.create_task(
+                self._expire_idle(game, table, epoch, seconds)
+            )
+
+    async def _expire_idle(
+        self, game: Game, table: Table, epoch: int, delay: float
+    ) -> None:
+        """Alert or expel a player whose counter reached 0.
+
+        Like `_expire_vote`, it keeps working after this connection is gone.
+        """
+        await asyncio.sleep(delay)
+        _keep_expiring_task()
+        table.idle_timer = None
+        outcome = game.match.expire_inactivity(epoch)
+        if isinstance(outcome, Expelled):
+            await self._expel(game, outcome.player)
+        elif isinstance(outcome, Alerted):
+            self._sync_timers(game, table)
+            alert = {"type": "inactivity_alert", "seconds": game.match.alert_seconds}
+            await deliver(
+                table.outbox,
+                [
+                    (session.websocket, alert)
+                    for session, player in self._rooms.seats(game)
+                    if player.name == outcome.player
+                ],
+            )
+
+    def _sync_alert_timers(self, game: Game, table: Table) -> None:
+        """Keep a timer for each open inactivity alert, and for no other."""
+        match = game.match
+        deadlines = {} if match.result is not None else match.alert_deadlines()
+        for player in [p for p in table.alert_timers if p not in deadlines]:
+            table.stop_alert_timer(player)
+        for player, seconds in deadlines.items():
+            if player not in table.alert_timers:
+                delay = seconds + self._timing.grace_seconds
+                table.alert_timers[player] = asyncio.create_task(
+                    self._expire_alert(game, table, player, delay)
+                )
+
+    async def _expire_alert(
+        self, game: Game, table: Table, player: str, delay: float
+    ) -> None:
+        """Expel a player whose alert and its grace window ran out unanswered."""
+        await asyncio.sleep(delay)
+        _keep_expiring_task()
+        if table.alert_timers.get(player) is asyncio.current_task():
+            del table.alert_timers[player]
+        if game.match.expire_alert(player) is not None:
+            await self._expel(game, player)
+
+    async def _expel(self, game: Game, name: str) -> None:
+        """Expel a player through their own connection, wherever this one is."""
+        for session, player in self._rooms.seats(game):
+            if player.name == name:
+                await session.expel()
+                return
+
     def _finish(self, game: Game) -> list[Delivery]:
         """Remove a game whose match is over. Return the news for its players.
 
@@ -509,13 +660,19 @@ class ClientSession:
         return [(session.websocket, message) for session in sessions]
 
     def _update_deliveries(
-        self, game: Game, notice: dict[str, Any] | None
+        self, game: Game, *notices: dict[str, Any] | None
     ) -> list[Delivery]:
-        """The new state, after the notice of what caused it, if there is one."""
+        """The new state, after the notices of what caused it, if there are any."""
         states = self._state_deliveries(game, "game_state")
-        if notice is None:
-            return states
-        return [*((websocket, notice) for websocket, _ in states), *states]
+        return [
+            *(
+                (websocket, notice)
+                for notice in notices
+                if notice is not None
+                for websocket, _ in states
+            ),
+            *states,
+        ]
 
     def _state_deliveries(self, game: Game, message_type: str) -> list[Delivery]:
         """The match as each player in the game sees it."""

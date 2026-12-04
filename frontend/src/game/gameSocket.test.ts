@@ -312,4 +312,47 @@ describe('createGameSocket voting', () => {
 
     expect(handler).toHaveBeenCalledExactlyOnceWith(failed)
   })
+
+  it('passes inactivity_alert to its handlers', () => {
+    const { client, server } = connect()
+    const handler = vi.fn()
+    client.on('inactivity_alert', handler)
+
+    server.simulateMessage({ type: 'inactivity_alert', seconds: 20 })
+
+    expect(handler).toHaveBeenCalledExactlyOnceWith({ seconds: 20 })
+  })
+
+  it.each(['inactivity_cleared', 'removed_for_inactivity'] as const)(
+    'passes %s to its handlers',
+    (event) => {
+      const { client, server } = connect()
+      const handler = vi.fn()
+      client.on(event, handler)
+
+      server.simulateMessage({ type: event })
+
+      expect(handler).toHaveBeenCalledOnce()
+    },
+  )
+
+  it('passes player_removed to its handlers', () => {
+    const { client, server } = connect()
+    const handler = vi.fn()
+    client.on('player_removed', handler)
+
+    server.simulateMessage({ type: 'player_removed', player: 'Ana' })
+
+    expect(handler).toHaveBeenCalledExactlyOnceWith({ player: 'Ana' })
+  })
+
+  it('sends still_here, queued until the socket opens', () => {
+    const { client, server } = connect()
+
+    client.stillHere()
+    expect(server.sent).toEqual([])
+    server.simulateOpen()
+
+    expect(server.sent).toEqual([{ type: 'still_here' }])
+  })
 })

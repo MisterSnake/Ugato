@@ -152,6 +152,19 @@ When the connection is lost or cannot be opened, the lobby SHALL replace the lis
 - **WHEN** the user does nothing
 - **THEN** the client opens no new connection
 
+### Requirement: Disconnected lobby after an expulsion
+When the server closed the connection after expelling the user from a game for inactivity, the disconnected lobby SHALL show "You were removed from the game for inactivity." instead of "Can't reach the server.", with the same "Retry" button and disabled "Create game". The client SHALL NOT reconnect automatically.
+
+#### Scenario: Removed from a game for inactivity
+- **GIVEN** the user is on the game screen
+- **WHEN** `removed_for_inactivity` arrives and the server closes the connection
+- **THEN** the user sees "You were removed from the game for inactivity.", a "Retry" button and a disabled "Create game", and not "Can't reach the server."
+
+#### Scenario: Retry after an expulsion
+- **GIVEN** the lobby shows "You were removed from the game for inactivity."
+- **WHEN** the user clicks "Retry" and the new connection receives `games_list`
+- **THEN** the list is shown and "Create game" is enabled
+
 ### Requirement: Waiting games listed first
 The system SHALL list waiting games in `games_list` before games in progress. Within each of those two groups, games SHALL be ordered from most recently created to oldest.
 

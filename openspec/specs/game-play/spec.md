@@ -171,7 +171,7 @@ The system SHALL reject a `choose_u` without changing the game, replying `error`
 - **THEN** Esteban receives `error` with code `vote_pending`
 
 ### Requirement: Leaving a started game
-A player, host included, SHALL leave a started game by sending `leave_game` or when their connection closes. They SHALL be confirmed with `game_left` when they sent `leave_game`, and their connection SHALL then be free to create or join another game. Everyone still in the game SHALL receive `game_state` showing them as left.
+A player, host included, SHALL leave a started game by sending `leave_game`, when their connection closes, or when the server expels them for inactivity as `inactivity-expulsion` describes. They SHALL be confirmed with `game_left` when they sent `leave_game`, and their connection SHALL then be free to create or join another game. Everyone still in the game SHALL receive `game_state` showing them as left.
 
 #### Scenario: Player leaves mid-game
 - **GIVEN** Esteban, Ana and Luis are playing
@@ -182,6 +182,11 @@ A player, host included, SHALL leave a started game by sending `leave_game` or w
 - **GIVEN** Esteban created the game and is playing with Ana and Luis
 - **WHEN** Esteban's connection closes
 - **THEN** the game continues for Ana and Luis, and neither receives `game_closed`
+
+#### Scenario: Player expelled mid-game
+- **GIVEN** Esteban, Ana and Luis are playing
+- **WHEN** the server expels Luis for inactivity
+- **THEN** Luis does not receive `game_left`, and Esteban and Ana receive `player_removed` and then `game_state` listing Luis as left
 
 ### Requirement: What a leaving player leaves behind
 The cells of a player who left SHALL stay on the board, owned by them, and SHALL never be marked again or be part of a U. Their score SHALL stay in the game state, but they SHALL NOT win. They SHALL be skipped in the turn order. If it was their turn, the turn SHALL pass to the next remaining player; if they were choosing a U, they SHALL score nothing and no cell is disabled.
@@ -352,12 +357,17 @@ On `game_over`, the client SHALL show a winner screen: "You win!" when the user 
 - **THEN** the user is on the lobby, which shows the current list of games, and no message is sent to the server
 
 ### Requirement: Connection lost during play
-When the connection is lost or the page is reloaded during play, the client SHALL show the lobby, in its disconnected state when the connection was lost, with the notice "Connection lost, you left the game" once.
+When the connection is lost or the page is reloaded during play, the client SHALL show the lobby, in its disconnected state when the connection was lost, with the notice "Connection lost, you left the game" once. When the server closed the connection after sending `removed_for_inactivity`, this requirement SHALL NOT apply.
 
 #### Scenario: Connection lost while playing
 - **GIVEN** the user is on the game screen
 - **WHEN** the connection closes
 - **THEN** the user sees "Connection lost, you left the game" and the lobby in its disconnected state
+
+#### Scenario: Closed after an expulsion
+- **GIVEN** the user is on the game screen
+- **WHEN** `removed_for_inactivity` arrives and the connection closes
+- **THEN** the user does not see "Connection lost, you left the game"
 
 ### Requirement: End-vote attempts
 Each player SHALL start the game with 2 attempts to propose ending it. Proposing SHALL need at least 1 attempt. When a vote fails, its proposer SHALL lose 1 attempt and every other player still in the game SHALL gain 1, never going above 2. A vote that ends the game or is cancelled SHALL change no attempts.

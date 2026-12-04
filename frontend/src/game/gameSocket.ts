@@ -3,7 +3,9 @@ import type {
   GameOver,
   GameState,
   GameSummary,
+  InactivityAlert,
   JoinGameRequest,
+  PlayerRemoved,
   ServerError,
   ServerMessage,
   TurnTimedOut,
@@ -33,6 +35,10 @@ export interface GameSocketEvents {
   game_over: GameOver
   vote_failed: VoteFailed
   turn_timed_out: TurnTimedOut
+  inactivity_alert: InactivityAlert
+  inactivity_cleared: undefined
+  removed_for_inactivity: undefined
+  player_removed: PlayerRemoved
   games_list: GameSummary[]
   error: ServerError
   close: { intentional: boolean }
@@ -52,6 +58,7 @@ export interface GameSocket {
   chooseU(index: number): void
   proposeEnd(): void
   voteEnd(end: boolean): void
+  stillHere(): void
   close(): void
   on<E extends keyof GameSocketEvents>(
     event: E,
@@ -76,6 +83,10 @@ export function createGameSocket(
     game_over: [],
     vote_failed: [],
     turn_timed_out: [],
+    inactivity_alert: [],
+    inactivity_cleared: [],
+    removed_for_inactivity: [],
+    player_removed: [],
     games_list: [],
     error: [],
     close: [],
@@ -129,8 +140,16 @@ export function createGameSocket(
     } else if (message.type === 'turn_timed_out') {
       const { type: _type, ...timedOut } = message
       emit('turn_timed_out', timedOut)
-    } else if (message.type === 'game_closed') {
-      emit('game_closed', undefined)
+    } else if (message.type === 'inactivity_alert') {
+      emit('inactivity_alert', { seconds: message.seconds })
+    } else if (message.type === 'player_removed') {
+      emit('player_removed', { player: message.player })
+    } else if (
+      message.type === 'game_closed' ||
+      message.type === 'inactivity_cleared' ||
+      message.type === 'removed_for_inactivity'
+    ) {
+      emit(message.type, undefined)
     } else if (message.type === 'games_list') {
       emit('games_list', message.games)
     } else if (message.type === 'error') {
@@ -171,6 +190,9 @@ export function createGameSocket(
     },
     voteEnd(end) {
       send({ type: 'vote_end', end })
+    },
+    stillHere() {
+      send({ type: 'still_here' })
     },
     close,
     on(event, handler) {

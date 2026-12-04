@@ -122,6 +122,23 @@ describe('HomeScreen', () => {
     expect(onRetry).toHaveBeenCalledOnce()
   })
 
+  it('says when the user was removed from a game for inactivity', async () => {
+    const { onRetry } = renderHome({
+      lobby: { status: 'disconnected', reason: 'removed', games: [] },
+    })
+
+    expect(
+      screen.getByText('You were removed from the game for inactivity.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText("Can't reach the server."),
+    ).not.toBeInTheDocument()
+    expect(createGameButton()).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(onRetry).toHaveBeenCalledOnce()
+  })
+
   it('does not blame inactivity for a lost connection', () => {
     renderHome({ lobby: { status: 'disconnected', games: [] } })
 
