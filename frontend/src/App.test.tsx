@@ -1070,3 +1070,244 @@ describe('App cancelling as the game starts', () => {
     expect(turnBar()).toBeInTheDocument()
   })
 })
+
+const idleAlert = () => screen.queryByRole('alertdialog')
+
+function advance(ms: number) {
+  act(() => vi.advanceTimersByTime(ms))
+}
+
+describe('App inactivity alert', () => {
+  // Timeouts stay real: Testing Library and userEvent wait on them.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('appears after one minute idle on the lobby', () => {
+    renderLobby()
+
+    advance(59_000)
+    expect(idleAlert()).not.toBeInTheDocument()
+
+    advance(1_000)
+    expect(idleAlert()).toBeInTheDocument()
+  })
+
+  it('appears after one minute idle on the create-game form', async () => {
+    const { user } = renderLobby()
+    await user.click(createGameButton())
+
+    advance(60_000)
+
+    expect(idleAlert()).toBeInTheDocument()
+    expect(screen.getByLabelText('Your name')).toBeInTheDocument()
+  })
+
+  it('appears after one minute idle on the join form', async () => {
+    await openJoinForm()
+
+    advance(60_000)
+
+    expect(idleAlert()).toBeInTheDocument()
+    expect(joinFormTitle()).toBeInTheDocument()
+  })
+
+  it('makes the screen behind it inert', () => {
+    renderLobby()
+
+    advance(60_000)
+
+    expect(createGameButton().closest('[inert]')).not.toBeNull()
+  })
+
+  it.each([
+    ['in the waiting room', reachWaitingScreen],
+    ['during a game', startAsHost],
+  ])('never appears %s', async (_, reach) => {
+    const { server } = await reach()
+
+    advance(5 * 60_000)
+
+    expect(idleAlert()).not.toBeInTheDocument()
+    expect(server.closed).toBe(false)
+  })
+
+  it('starts a fresh minute on the winner screen', async () => {
+    const { server } = await startAsHost()
+    advance(50_000)
+
+    receive(server, gameOver)
+    advance(59_000)
+    expect(idleAlert()).not.toBeInTheDocument()
+
+    advance(1_000)
+    expect(idleAlert()).toBeInTheDocument()
+  })
+
+  it('closes when the created game opens its waiting room', async () => {
+    const { server } = await submitForm()
+    advance(60_000)
+    expect(idleAlert()).toBeInTheDocument()
+
+    receive(server, { type: 'game_created', game })
+
+    expect(idleAlert()).not.toBeInTheDocument()
+    advance(5 * 60_000)
+    expect(screen.getByText('Waiting for players...')).toBeInTheDocument()
+    expect(server.closed).toBe(false)
+  })
+
+  it('closes when the joined game starts right away', async () => {
+    const { server } = await submitJoinForm()
+    advance(60_000)
+    expect(idleAlert()).toBeInTheDocument()
+
+    const started: GameSummary = { ...duelWithAna, status: 'playing' }
+    act(() => {
+      server.simulateMessage({ type: 'game_joined', game: started })
+      server.simulateMessage({ type: 'game_started', state: opening })
+    })
+
+    expect(idleAlert()).not.toBeInTheDocument()
+    advance(5 * 60_000)
+    expect(turnBar()).toBeInTheDocument()
+    expect(server.closed).toBe(false)
+  })
+})
+
+const IDLE_MESSAGE = 'You were disconnected for inactivity.'
+
+function expectIdleLobby() {
+  expect(screen.getByText(IDLE_MESSAGE)).toBeInTheDocument()
+  expect(screen.queryByText("Can't reach the server.")).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+  expect(createGameButton()).toBeDisabled()
+}
+
+describe('App idle disconnect', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('disconnects after 20 seconds without a reaction', async () => {
+    const { server, user } = renderLobby()
+    await user.click(createGameButton())
+    advance(60_000)
+
+    advance(19_000)
+    expect(server.closed).toBe(false)
+    advance(1_000)
+
+    expect(server.closed).toBe(true)
+    expect(idleAlert()).not.toBeInTheDocument()
+    expectIdleLobby()
+  })
+
+  it('does not reconnect on its own after an idle disconnect', () => {
+    renderLobby()
+    advance(80_000)
+    const socketCount = FakeWebSocket.instances.length
+
+    advance(10 * 60_000)
+
+    expect(FakeWebSocket.instances).toHaveLength(socketCount)
+    expect(idleAlert()).not.toBeInTheDocument()
+    expectIdleLobby()
+  })
+
+  it('starts a new period once Retry brings the list back', async () => {
+    const { user } = renderLobby()
+    advance(80_000)
+    const socketCount = FakeWebSocket.instances.length
+
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(FakeWebSocket.instances).toHaveLength(socketCount + 1)
+    const retried = FakeWebSocket.latest
+    act(() => retried.simulateOpen())
+    receiveGames(retried, [game])
+    expect(screen.getByText('Partida 1')).toBeInTheDocument()
+    expect(screen.queryByText(IDLE_MESSAGE)).not.toBeInTheDocument()
+
+    advance(59_000)
+    expect(idleAlert()).not.toBeInTheDocument()
+    advance(1_000)
+    expect(idleAlert()).toBeInTheDocument()
+  })
+
+  it('keeps the connection on "Stay connected"', async () => {
+    const { server, user } = renderLobby()
+    advance(70_000)
+
+    await user.click(screen.getByRole('button', { name: 'Stay connected' }))
+
+    expect(idleAlert()).not.toBeInTheDocument()
+    advance(20_000)
+    expect(server.closed).toBe(false)
+    expect(createGameButton()).toBeEnabled()
+  })
+})
+
+describe('App inactivity without a live connection', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('never warns while the games are loading', () => {
+    renderApp()
+    act(() => FakeWebSocket.latest.simulateOpen())
+
+    advance(5 * 60_000)
+
+    expect(idleAlert()).not.toBeInTheDocument()
+    expect(screen.getByText('Loading games...')).toBeInTheDocument()
+  })
+
+  it('never warns while the server cannot be reached', () => {
+    const { server } = renderLobby()
+    act(() => server.simulateServerClose())
+
+    advance(5 * 60_000)
+
+    expect(idleAlert()).not.toBeInTheDocument()
+    expectDisconnectedLobby()
+  })
+
+  it('cancels the period when the connection is lost', () => {
+    const { server } = renderLobby()
+    advance(30_000)
+
+    act(() => server.simulateServerClose())
+    advance(5 * 60_000)
+
+    expect(idleAlert()).not.toBeInTheDocument()
+    expectDisconnectedLobby()
+    expect(screen.queryByText(IDLE_MESSAGE)).not.toBeInTheDocument()
+  })
+
+  it('closes the alert when the connection is lost', () => {
+    const { server } = renderLobby()
+    advance(65_000)
+    expect(idleAlert()).toBeInTheDocument()
+
+    act(() => server.simulateServerClose())
+
+    expect(idleAlert()).not.toBeInTheDocument()
+    expectDisconnectedLobby()
+    expect(screen.queryByText(IDLE_MESSAGE)).not.toBeInTheDocument()
+    advance(5 * 60_000)
+    expect(idleAlert()).not.toBeInTheDocument()
+  })
+})

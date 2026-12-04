@@ -18,8 +18,10 @@ import { waitingGameFlag } from './game/waitingGameFlag'
 import { CreateGameForm } from './screens/CreateGameForm'
 import { GameScreen } from './screens/GameScreen'
 import { HomeScreen } from './screens/HomeScreen'
+import { IdleAlert } from './screens/IdleAlert'
 import { JoinGameForm } from './screens/JoinGameForm'
 import { WaitingScreen } from './screens/WaitingScreen'
+import { useIdleDisconnect } from './screens/useIdleDisconnect'
 import { WinnerScreen } from './screens/WinnerScreen'
 
 type View =
@@ -42,8 +44,18 @@ type View =
     }
   | { screen: 'finished'; gameOver: GameOver; players: Player[]; me: string }
 
+// The screens where the user is not seated in a game, so an idle connection
+// can be dropped without costing anyone their seat.
+const IDLE_SCREENS: ReadonlySet<View['screen']> = new Set([
+  'home',
+  'form',
+  'join',
+  'finished',
+])
+
 const CONNECTING: LobbyState = { status: 'connecting', games: [] }
 const DISCONNECTED: LobbyState = { status: 'disconnected', games: [] }
+const DISCONNECTED_IDLE: LobbyState = { ...DISCONNECTED, reason: 'idle' }
 
 const CONNECTION_LOST_NOTICES: Record<Role, string> = {
   host: 'Connection lost, the game was removed',
@@ -155,6 +167,13 @@ function App({ createSocket = createGameSocket }: AppProps) {
     return () => socketRef.current?.close()
   }, [])
 
+  // Only a live connection can go idle: none while connecting, and losing it
+  // cancels the period and closes the alert.
+  const idle = useIdleDisconnect({
+    enabled: lobby.status === 'ready' && IDLE_SCREENS.has(view.screen),
+    onExpire: disconnectIdle,
+  })
+
   function enterWaitingRoom(game: GameSummary, role: Role) {
     cancelledRef.current = false
     waitingGameFlag.set(role)
@@ -248,6 +267,15 @@ function App({ createSocket = createGameSocket }: AppProps) {
     socketRef.current.subscribeLobby()
   }
 
+  // Closed on purpose, so the socket's close handler leaves this to us.
+  function disconnectIdle() {
+    socketRef.current?.close()
+    socketRef.current = null
+    waitingGameFlag.clear()
+    setLobby(DISCONNECTED_IDLE)
+    setView({ screen: 'home' })
+  }
+
   // Only ever called by the user: there is no automatic reconnection.
   function retry() {
     setLobby(CONNECTING)
@@ -274,66 +302,80 @@ function App({ createSocket = createGameSocket }: AppProps) {
     setView({ screen: 'home' })
   }
 
-  switch (view.screen) {
-    case 'home':
-      return (
-        <HomeScreen
-          lobby={lobby}
-          notice={view.notice}
-          onRetry={retry}
-          onCreateGame={() => setView({ screen: 'form' })}
-          onJoin={(gameName) => setView({ screen: 'join', gameName })}
-        />
-      )
-    case 'form':
-      return (
-        <CreateGameForm onSubmit={createGame} serverError={view.serverError} />
-      )
-    case 'join': {
-      const game = lobby.games.find(({ name }) => name === view.gameName)
-      return (
-        game && (
-          <JoinGameForm
-            game={game}
-            onSubmit={joinGame}
-            onBack={() => setView({ screen: 'home' })}
-            serverError={view.serverError}
+  return (
+    <>
+      {/* Always rendered, so the screen is not remounted when the alert opens. */}
+      <div className="screen-frame" inert={idle.alertOpen}>
+        {renderScreen()}
+      </div>
+      {idle.alertOpen && (
+        <IdleAlert secondsLeft={idle.secondsLeft} onStay={idle.stayConnected} />
+      )}
+    </>
+  )
+
+  function renderScreen() {
+    switch (view.screen) {
+      case 'home':
+        return (
+          <HomeScreen
+            lobby={lobby}
+            notice={view.notice}
+            onRetry={retry}
+            onCreateGame={() => setView({ screen: 'form' })}
+            onJoin={(gameName) => setView({ screen: 'join', gameName })}
           />
         )
-      )
+      case 'form':
+        return (
+          <CreateGameForm onSubmit={createGame} serverError={view.serverError} />
+        )
+      case 'join': {
+        const game = lobby.games.find(({ name }) => name === view.gameName)
+        return (
+          game && (
+            <JoinGameForm
+              game={game}
+              onSubmit={joinGame}
+              onBack={() => setView({ screen: 'home' })}
+              serverError={view.serverError}
+            />
+          )
+        )
+      }
+      case 'waiting':
+        return (
+          <WaitingScreen
+            game={view.game}
+            role={view.role}
+            onLeave={() => leaveGame(view.role)}
+          />
+        )
+      case 'playing':
+        return (
+          <GameScreen
+            state={view.state}
+            players={view.players}
+            me={view.me}
+            failedVote={view.failedVote}
+            timedOut={view.timedOut}
+            onMark={(row, col) => socketRef.current?.markCell(row, col)}
+            onChoose={(index) => socketRef.current?.chooseU(index)}
+            onPropose={() => socketRef.current?.proposeEnd()}
+            onVote={(end) => socketRef.current?.voteEnd(end)}
+            onLeave={() => leaveGame('player')}
+          />
+        )
+      case 'finished':
+        return (
+          <WinnerScreen
+            gameOver={view.gameOver}
+            players={view.players}
+            me={view.me}
+            onClose={() => setView({ screen: 'home' })}
+          />
+        )
     }
-    case 'waiting':
-      return (
-        <WaitingScreen
-          game={view.game}
-          role={view.role}
-          onLeave={() => leaveGame(view.role)}
-        />
-      )
-    case 'playing':
-      return (
-        <GameScreen
-          state={view.state}
-          players={view.players}
-          me={view.me}
-          failedVote={view.failedVote}
-          timedOut={view.timedOut}
-          onMark={(row, col) => socketRef.current?.markCell(row, col)}
-          onChoose={(index) => socketRef.current?.chooseU(index)}
-          onPropose={() => socketRef.current?.proposeEnd()}
-          onVote={(end) => socketRef.current?.voteEnd(end)}
-          onLeave={() => leaveGame('player')}
-        />
-      )
-    case 'finished':
-      return (
-        <WinnerScreen
-          gameOver={view.gameOver}
-          players={view.players}
-          me={view.me}
-          onClose={() => setView({ screen: 'home' })}
-        />
-      )
   }
 }
 

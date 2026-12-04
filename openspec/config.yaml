@@ -3,7 +3,7 @@ schema: spec-driven
 context: |
   Language rules:
   - All source code, identifiers, inline comments, commit messages, and test cases MUST be written in English.
-  - Documentation and OpenSpec artifacts (proposal, specs, design, tasks) may follow the conversation language unless specified otherwise.
+  - Documentation and OpenSpec artifacts (proposal, specs, design, tasks) must be in english.
 
   Development methodology:
   - Strict Test-Driven Development (TDD) is mandatory for all production code.

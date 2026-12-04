@@ -1178,3 +1178,30 @@ dd {
     font-size: 0.85rem;
   }
 }
+
+/* The inactivity alert covers the whole page, so nothing behind it can be
+   clicked. The screen behind it is also inert, which keeps keyboard focus out. */
+.idle-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(10 10 25 / 70%);
+}
+
+.idle-alert {
+  max-width: 24rem;
+  padding: 1.5rem;
+  text-align: center;
+
+  h2 {
+    margin-top: 0;
+  }
+}
+
+/* Wraps the current screen only so it can be made inert, without a box. */
+.screen-frame {
+  display: contents;
+}

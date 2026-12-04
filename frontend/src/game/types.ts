@@ -111,6 +111,8 @@ export interface GameOver {
 
 export interface LobbyState {
   status: 'connecting' | 'ready' | 'disconnected'
+  /** Set when the client closed the connection because the user was inactive. */
+  reason?: 'idle'
   games: GameSummary[]
 }
 

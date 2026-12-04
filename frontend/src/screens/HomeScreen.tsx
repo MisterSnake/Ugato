@@ -54,7 +54,11 @@ function OpenGames({
     case 'disconnected':
       return (
         <>
-          <p>Can't reach the server.</p>
+          <p>
+            {lobby.reason === 'idle'
+              ? 'You were disconnected for inactivity.'
+              : "Can't reach the server."}
+          </p>
           <button type="button" onClick={onRetry}>
             Retry
           </button>
