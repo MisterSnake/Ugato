@@ -24,6 +24,8 @@ interface GameScreenProps {
   failedVote?: VoteFailed
   /** Who has just lost a turn to the clock. */
   timedOut?: string
+  /** Who has just been removed for inactivity. */
+  removed?: string
   onMark: (row: number, col: number) => void
   onChoose: (index: number) => void
   onPropose: () => void
@@ -37,6 +39,7 @@ export function GameScreen({
   me,
   failedVote,
   timedOut,
+  removed,
   onMark,
   onChoose,
   onPropose,
@@ -154,6 +157,12 @@ export function GameScreen({
       {timedOut && (
         <p role="status" className="game-notice">
           {`${timedOut === me ? 'You' : timedOut} ran out of time`}
+        </p>
+      )}
+
+      {removed && (
+        <p role="status" className="game-notice">
+          {`${removed} was removed for inactivity`}
         </p>
       )}
 

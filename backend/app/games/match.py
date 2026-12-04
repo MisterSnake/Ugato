@@ -3,6 +3,7 @@
 Nothing here knows about connections.
 """
 
+import functools
 import math
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -23,6 +24,10 @@ from app.games.validation import (
 
 VOTE_SECONDS = 30
 MAX_END_PROPOSALS = 2
+# How long a player can leave their own turn unplayed before they are alerted.
+IDLE_SECONDS = 60
+# How long an inactivity alert waits for its answer.
+ALERT_SECONDS = 20
 
 
 class Phase(StrEnum):
@@ -74,6 +79,35 @@ class AutoChosen:
     player: str
 
 
+@dataclass(frozen=True)
+class Alerted:
+    """A player whose counter reached 0 and who must now answer an alert."""
+
+    player: str
+
+
+@dataclass(frozen=True)
+class Expelled:
+    """A player to take out of the match for inactivity."""
+
+    player: str
+
+
+def _syncs_idle[**P, R](method: Callable[P, R]) -> Callable[P, R]:
+    """Bring the inactivity counter in line with the match after a change.
+
+    A change that is rejected raises before changing anything, so it is skipped.
+    """
+
+    @functools.wraps(method)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        result = method(*args, **kwargs)
+        args[0]._sync_idle()
+        return result
+
+    return wrapper
+
+
 class Match:
     def __init__(
         self,
@@ -85,9 +119,13 @@ class Match:
         vote_seconds: float = VOTE_SECONDS,
         timer: TimerMode = TimerMode.NONE,
         timer_modes: Mapping[TimerMode, TimerSettings | None] = TIMER_MODES,
+        idle_seconds: float = IDLE_SECONDS,
+        alert_seconds: float = ALERT_SECONDS,
     ) -> None:
         self.clock = clock
         self.vote_seconds = vote_seconds
+        self.idle_seconds = idle_seconds
+        self.alert_seconds = alert_seconds
         self.board: Board = [[None] * width for _ in range(height)]
         self.turn_order = list(players)
         rng.shuffle(self.turn_order)
@@ -118,6 +156,22 @@ class Match:
         # Changes with the running deadline, so a stale timeout can be told.
         self.clock_epoch = 0
         self._start_clock()
+        # The inactivity counter of each player, as it was when it last stopped.
+        self.idle_left = dict.fromkeys(self.turn_order, idle_seconds)
+        # Whose counter runs, and since when, while one runs.
+        self._idle_player: str | None = None
+        self._idle_since: float | None = None
+        # Changes with the running counter, so a stale expiry can be told.
+        self.idle_epoch = 0
+        # Changes with every turn, so two zeros in one turn can be told.
+        self.turn_serial = 0
+        # The alerts each player has received, answered or not.
+        self.alerts_received = dict.fromkeys(self.turn_order, 0)
+        # When the open alert of each alerted player runs out.
+        self._alert_deadlines: dict[str, float] = {}
+        # The turn in which each player's counter last reached 0.
+        self._zero_turns: dict[str, int] = {}
+        self._sync_idle()
 
     @property
     def current_player(self) -> str:
@@ -136,6 +190,101 @@ class Match:
             return None
         return max(0, self._choose_deadline - self.clock())
 
+    def idle_time_left(self, player: str) -> float:
+        """The seconds on a player's inactivity counter right now."""
+        left = self.idle_left[player]
+        if player == self._idle_player:
+            left -= self.clock() - self._idle_since
+        return max(0, left)
+
+    def _idle_runner(self) -> str | None:
+        """The player whose counter should be running now, if any."""
+        if self.result is not None or self.vote is not None:
+            return None
+        if self.current_player in self._alert_deadlines:
+            return None
+        return self.current_player
+
+    def _sync_idle(self) -> None:
+        """Run the counter of whoever should be running it, and only theirs."""
+        runner = self._idle_runner()
+        if runner == self._idle_player:
+            return
+        self._stop_idle()
+        if runner is not None:
+            self._idle_player = runner
+            self._idle_since = self.clock()
+            self.idle_epoch += 1
+
+    def _stop_idle(self) -> None:
+        """Stop the running counter, if one runs, keeping what is left on it."""
+        if self._idle_player is not None:
+            player = self._idle_player
+            self.idle_left[player] = self.idle_time_left(player)
+            self._idle_player = self._idle_since = None
+            self.idle_epoch += 1
+
+    def inactivity_deadline(self) -> tuple[int, float] | None:
+        """The epoch and the seconds left of the running counter, if one runs."""
+        if self._idle_player is None:
+            return None
+        return self.idle_epoch, self.idle_time_left(self._idle_player)
+
+    @_syncs_idle
+    def expire_inactivity(self, epoch: int) -> Alerted | Expelled | None:
+        """Act on a counter that reached 0, unless it is no longer the running one.
+
+        Like `expire_clock`, it does not check the time. An expulsion is left
+        to the caller, who takes the player out with `leave`.
+        """
+        deadline = self.inactivity_deadline()
+        if deadline is None or deadline[0] != epoch:
+            return None
+        player = self._idle_player
+        if (
+            self._zero_turns.get(player) == self.turn_serial
+            or self.alerts_received[player] >= 2
+        ):
+            return Expelled(player)
+        self._stop_idle()
+        self.idle_left[player] = 0
+        self._zero_turns[player] = self.turn_serial
+        self.alerts_received[player] += 1
+        self._alert_deadlines[player] = self.clock() + self.alert_seconds
+        return Alerted(player)
+
+    def alert_deadlines(self) -> dict[str, float]:
+        """The seconds left of each open alert, by player."""
+        now = self.clock()
+        return {
+            player: max(0, deadline - now)
+            for player, deadline in self._alert_deadlines.items()
+        }
+
+    def expire_alert(self, player: str) -> Expelled | None:
+        """Expel a player whose alert ran out, unless it is no longer open.
+
+        Like `expire_inactivity`, it does not check the time and leaves the
+        expulsion to the caller.
+        """
+        if player not in self._alert_deadlines:
+            return None
+        return Expelled(player)
+
+    @_syncs_idle
+    def answer_alert(self, player: str) -> bool:
+        """Close a player's open alert with a full counter. False if none is open."""
+        if self._alert_deadlines.pop(player, None) is None:
+            return False
+        self._reset_idle(player)
+        return True
+
+    def _reset_idle(self, player: str) -> None:
+        """Give a player who made a move of their own a full counter."""
+        if player == self._idle_player:
+            self._stop_idle()
+        self.idle_left[player] = self.idle_seconds
+
     def clock_deadline(self) -> tuple[int, float] | None:
         """The epoch and the seconds left of the running clock, if one runs."""
         if self._running_since is not None:
@@ -144,6 +293,7 @@ class Match:
             return self.clock_epoch, self.choose_time_left()
         return None
 
+    @_syncs_idle
     def expire_clock(self, epoch: int) -> TimedOut | AutoChosen | None:
         """Act on a clock that ran out, unless it is no longer the running one.
 
@@ -154,7 +304,8 @@ class Match:
             return None
         player = self.current_player
         if self.phase is Phase.CHOOSE:
-            self.choose(player, 0)
+            # Not a move of the player's own, so it leaves their counter alone.
+            self._apply_choice(player, 0)
             return AutoChosen(player)
         self._stop_clock()
         self.clocks[player] = self._settings.start_seconds
@@ -167,6 +318,7 @@ class Match:
             self._running_since = self.clock()
             self.clock_epoch += 1
 
+    @_syncs_idle
     def mark(self, player: str, row: object, col: object) -> None:
         self._check_turn(player)
         self._check_no_vote()
@@ -190,8 +342,10 @@ class Match:
             return
         if candidates:
             self._score(player, candidates[0])
+        self._reset_idle(player)
         self._finish_move(player)
 
+    @_syncs_idle
     def choose(self, player: str, index: object) -> None:
         self._check_turn(player)
         self._check_no_vote()
@@ -199,10 +353,15 @@ class Match:
             raise _move_error("no_choice_pending")
         if not is_int_between(index, 0, len(self.candidates) - 1):
             raise _move_error("invalid_choice")
+        self._reset_idle(player)
+        self._apply_choice(player, index)
+
+    def _apply_choice(self, player: str, index: int) -> None:
         self._stop_clock()
         self._score(player, self.candidates[index])
         self._finish_move(player)
 
+    @_syncs_idle
     def propose_end(self, player: str) -> None:
         self._check_turn(player)
         self._check_no_vote()
@@ -219,6 +378,7 @@ class Match:
             votes={player: True},
         )
 
+    @_syncs_idle
     def vote_end(self, player: str, end: object) -> FailedVote | None:
         if self.vote is None:
             raise _move_error("no_vote_pending")
@@ -231,6 +391,7 @@ class Match:
         self.vote.votes[player] = end
         return self._settle_vote()
 
+    @_syncs_idle
     def expire_vote(self, vote_id: int) -> FailedVote | None:
         """Close a vote that ran out of time, unless it is already closed."""
         if self.vote is None or self.vote.id != vote_id:
@@ -304,6 +465,7 @@ class Match:
 
     def _pass_turn(self) -> None:
         """Give the turn to the next remaining player and start their clock."""
+        self.turn_serial += 1
         self._turn = (self._turn + 1) % len(self.turn_order)
         while self.current_player in self.left:
             self._turn = (self._turn + 1) % len(self.turn_order)
@@ -320,9 +482,11 @@ class Match:
         """The players still in the match, in turn order."""
         return [player for player in self.turn_order if player not in self.left]
 
+    @_syncs_idle
     def leave(self, player: str) -> FailedVote | None:
         """Take a player out, which can settle the open vote."""
         self.left.add(player)
+        self._alert_deadlines.pop(player, None)
         remaining = self.remaining_players()
         if len(remaining) == 1:
             self._stop_clock()
@@ -431,6 +595,14 @@ def get_random() -> Random:
 
 def get_vote_seconds() -> float:
     return VOTE_SECONDS
+
+
+def get_idle_seconds() -> float:
+    return IDLE_SECONDS
+
+
+def get_alert_seconds() -> float:
+    return ALERT_SECONDS
 
 
 def get_timer_modes() -> Mapping[TimerMode, TimerSettings | None]:

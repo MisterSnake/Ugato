@@ -102,6 +102,16 @@ export interface TurnTimedOut {
   player: string
 }
 
+export interface InactivityAlert {
+  /** How long the alert waits for the answer. */
+  seconds: number
+}
+
+export interface PlayerRemoved {
+  /** Who was removed from the game for inactivity. */
+  player: string
+}
+
 export interface GameOver {
   winners: string[]
   scores: Record<string, number>
@@ -111,8 +121,11 @@ export interface GameOver {
 
 export interface LobbyState {
   status: 'connecting' | 'ready' | 'disconnected'
-  /** Set when the client closed the connection because the user was inactive. */
-  reason?: 'idle'
+  /**
+   * Why the connection was closed on purpose: by the client because the user
+   * was idle, or by the server after removing them from a game for inactivity.
+   */
+  reason?: 'idle' | 'removed'
   games: GameSummary[]
 }
 
@@ -170,5 +183,9 @@ export type ServerMessage =
   | { type: 'game_state'; state: GameState }
   | ({ type: 'vote_failed' } & VoteFailed)
   | ({ type: 'turn_timed_out' } & TurnTimedOut)
+  | ({ type: 'inactivity_alert' } & InactivityAlert)
+  | { type: 'inactivity_cleared' }
+  | { type: 'removed_for_inactivity' }
+  | ({ type: 'player_removed' } & PlayerRemoved)
   | ({ type: 'game_over' } & GameOver)
   | ({ type: 'error' } & ServerError)

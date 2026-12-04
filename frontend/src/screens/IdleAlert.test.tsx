@@ -42,4 +42,42 @@ describe('IdleAlert', () => {
 
     expect(onStay).toHaveBeenCalledOnce()
   })
+
+  describe('with its own texts', () => {
+    function renderConfigured() {
+      const onStay = vi.fn()
+      render(
+        <IdleAlert
+          secondsLeft={12}
+          onStay={onStay}
+          title="You'll be removed from the game for inactivity"
+          countdown={(seconds) => `Removing in ${seconds} s`}
+          buttonLabel="I'm here"
+        />,
+      )
+      return { onStay }
+    }
+
+    const hereButton = () => screen.getByRole('button', { name: "I'm here" })
+
+    it('shows the given title, countdown and button', () => {
+      renderConfigured()
+
+      const dialog = screen.getByRole('alertdialog', {
+        name: "You'll be removed from the game for inactivity",
+      })
+      expect(dialog).toHaveTextContent('Removing in 12 s')
+      expect(dialog).not.toHaveTextContent('Disconnecting')
+      expect(hereButton()).toBeInTheDocument()
+    })
+
+    it('focuses its button and calls onStay when it is clicked', async () => {
+      const { onStay } = renderConfigured()
+      expect(hereButton()).toHaveFocus()
+
+      await userEvent.click(hereButton())
+
+      expect(onStay).toHaveBeenCalledOnce()
+    })
+  })
 })

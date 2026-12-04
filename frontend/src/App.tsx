@@ -7,6 +7,7 @@ import type {
   GameOver,
   GameState,
   GameSummary,
+  InactivityAlert as InactivityAlertMessage,
   JoinGameRequest,
   LobbyState,
   Player,
@@ -19,6 +20,7 @@ import { CreateGameForm } from './screens/CreateGameForm'
 import { GameScreen } from './screens/GameScreen'
 import { HomeScreen } from './screens/HomeScreen'
 import { IdleAlert } from './screens/IdleAlert'
+import { InactivityAlert } from './screens/InactivityAlert'
 import { JoinGameForm } from './screens/JoinGameForm'
 import { WaitingScreen } from './screens/WaitingScreen'
 import { useIdleDisconnect } from './screens/useIdleDisconnect'
@@ -41,6 +43,10 @@ type View =
       failedVote?: VoteFailed
       /** Who last lost a turn to the clock, until the next move. */
       timedOut?: string
+      /** Who was last removed for inactivity, until the next move. */
+      removed?: string
+      /** The server's open inactivity alert, until it is answered. */
+      inactivityAlert?: InactivityAlertMessage
     }
   | { screen: 'finished'; gameOver: GameOver; players: Player[]; me: string }
 
@@ -56,6 +62,7 @@ const IDLE_SCREENS: ReadonlySet<View['screen']> = new Set([
 const CONNECTING: LobbyState = { status: 'connecting', games: [] }
 const DISCONNECTED: LobbyState = { status: 'disconnected', games: [] }
 const DISCONNECTED_IDLE: LobbyState = { ...DISCONNECTED, reason: 'idle' }
+const DISCONNECTED_REMOVED: LobbyState = { ...DISCONNECTED, reason: 'removed' }
 
 const CONNECTION_LOST_NOTICES: Record<Role, string> = {
   host: 'Connection lost, the game was removed',
@@ -82,7 +89,8 @@ function viewAfterLobbyUpdate(view: View, games: GameSummary[]): View {
 
 // The notice of a failed vote lasts until the next move or proposal. The state
 // sent along with the failure brings neither. The notice of a timeout lasts until
-// the next mark: the state sent along with it already passes the turn.
+// the next mark: the state sent along with it already passes the turn. So does
+// the notice of a removal.
 function viewAfterGameState(view: View, state: GameState): View {
   if (view.screen !== 'playing') return view
   const marked =
@@ -91,7 +99,8 @@ function viewAfterGameState(view: View, state: GameState): View {
   const moved = marked || state.currentPlayer !== view.state.currentPlayer
   const failedVote = moved || state.vote ? undefined : view.failedVote
   const timedOut = marked ? undefined : view.timedOut
-  return { ...view, state, failedVote, timedOut }
+  const removed = marked ? undefined : view.removed
+  return { ...view, state, failedVote, timedOut, removed }
 }
 
 // An error answers a form. One that arrives after the user left it is dropped.
@@ -116,6 +125,12 @@ function viewAfterServerError(view: View, serverError: ServerError): View {
     case 'finished':
       return view
   }
+}
+
+function withoutInactivityAlert(view: View): View {
+  return view.screen === 'playing' && view.inactivityAlert
+    ? { ...view, inactivityAlert: undefined }
+    : view
 }
 
 function viewAfterConnectionLoss(view: View): View {
@@ -149,6 +164,8 @@ function App({ createSocket = createGameSocket }: AppProps) {
   const socketRef = useRef<GameSocket | null>(null)
   // Set from the moment the user cancels their game until they enter another.
   const cancelledRef = useRef(false)
+  // Set when the server says it removed the user, before it closes the socket.
+  const removedRef = useRef(false)
 
   // Cleared here, not in initialView, which StrictMode runs twice.
   useEffect(() => waitingGameFlag.clear(), [])
@@ -232,6 +249,20 @@ function App({ createSocket = createGameSocket }: AppProps) {
           : current,
       ),
     )
+    socket.on('inactivity_alert', (inactivityAlert) =>
+      setView((current) =>
+        current.screen === 'playing' ? { ...current, inactivityAlert } : current,
+      ),
+    )
+    socket.on('inactivity_cleared', () => setView(withoutInactivityAlert))
+    socket.on('player_removed', ({ player }) =>
+      setView((current) =>
+        current.screen === 'playing' ? { ...current, removed: player } : current,
+      ),
+    )
+    socket.on('removed_for_inactivity', () => {
+      removedRef.current = true
+    })
     socket.on('game_over', (gameOver) => {
       waitingGameFlag.clear()
       setView((current) =>
@@ -256,6 +287,12 @@ function App({ createSocket = createGameSocket }: AppProps) {
       if (intentional) return
       waitingGameFlag.clear()
       socketRef.current = null
+      if (removedRef.current) {
+        // Not a lost connection: the server closed it on purpose.
+        setLobby(DISCONNECTED_REMOVED)
+        setView({ screen: 'home' })
+        return
+      }
       setLobby(DISCONNECTED)
       setView(viewAfterConnectionLoss)
     })
@@ -263,6 +300,7 @@ function App({ createSocket = createGameSocket }: AppProps) {
   }
 
   function connect() {
+    removedRef.current = false
     socketRef.current = openSocket()
     socketRef.current.subscribeLobby()
   }
@@ -302,14 +340,31 @@ function App({ createSocket = createGameSocket }: AppProps) {
     setView({ screen: 'home' })
   }
 
+  function answerInactivityAlert() {
+    socketRef.current?.stillHere()
+    setView(withoutInactivityAlert)
+  }
+
+  const inactivityAlert =
+    view.screen === 'playing' ? view.inactivityAlert : undefined
+
   return (
     <>
       {/* Always rendered, so the screen is not remounted when the alert opens. */}
-      <div className="screen-frame" inert={idle.alertOpen}>
+      <div
+        className="screen-frame"
+        inert={idle.alertOpen || inactivityAlert !== undefined}
+      >
         {renderScreen()}
       </div>
       {idle.alertOpen && (
         <IdleAlert secondsLeft={idle.secondsLeft} onStay={idle.stayConnected} />
+      )}
+      {inactivityAlert && (
+        <InactivityAlert
+          alert={inactivityAlert}
+          onAnswer={answerInactivityAlert}
+        />
       )}
     </>
   )
@@ -359,7 +414,11 @@ function App({ createSocket = createGameSocket }: AppProps) {
             me={view.me}
             failedVote={view.failedVote}
             timedOut={view.timedOut}
-            onMark={(row, col) => socketRef.current?.markCell(row, col)}
+            removed={view.removed}
+            onMark={(row, col) => {
+              // Inert already blocks the board; this keeps any mark out too.
+              if (!view.inactivityAlert) socketRef.current?.markCell(row, col)
+            }}
             onChoose={(index) => socketRef.current?.chooseU(index)}
             onPropose={() => socketRef.current?.proposeEnd()}
             onVote={(end) => socketRef.current?.voteEnd(end)}
