@@ -20,7 +20,7 @@ Run commands from inside the relevant subdirectory.
 
 ### Backend (`cd backend`)
 
-- Run tests: `./.venv/Scripts/python.exe -m pytest -q` (Windows venv; `uv run pytest` currently fails on this machine with "uv trampoline failed to canonicalize script path", so prefer the venv binary).
+- Run tests: `./.venv/Scripts/python.exe -m pytest -q` (Windows venv). Prefer it to `uv run pytest`: on this machine Windows App Control blocks the `pytest.exe` launcher that `uv` generates (`Failed to spawn: pytest`, `os error 4551`). `uv run python -m pytest -q` also works.
 - Single test: `./.venv/Scripts/python.exe -m pytest tests/test_health.py::test_health -q`
 - Dev server: `./.venv/Scripts/python.exe -m uvicorn app.main:app --reload` (serves on port 8000; API routes live under `/api`). Run a single worker and never pass `--workers`: the game registry lives in process memory.
 
