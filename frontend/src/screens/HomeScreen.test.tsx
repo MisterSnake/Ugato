@@ -105,6 +105,31 @@ describe('HomeScreen', () => {
     expect(onRetry).toHaveBeenCalledOnce()
   })
 
+  it('says when the user was disconnected for inactivity', async () => {
+    const { onRetry } = renderHome({
+      lobby: { status: 'disconnected', reason: 'idle', games: [] },
+    })
+
+    expect(
+      screen.getByText('You were disconnected for inactivity.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText("Can't reach the server."),
+    ).not.toBeInTheDocument()
+    expect(createGameButton()).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(onRetry).toHaveBeenCalledOnce()
+  })
+
+  it('does not blame inactivity for a lost connection', () => {
+    renderHome({ lobby: { status: 'disconnected', games: [] } })
+
+    expect(
+      screen.queryByText('You were disconnected for inactivity.'),
+    ).not.toBeInTheDocument()
+  })
+
   it('puts "Create game" above the "Open games" list', () => {
     renderHome({ lobby: twoGames })
 

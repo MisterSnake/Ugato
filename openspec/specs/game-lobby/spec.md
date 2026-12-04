@@ -125,7 +125,7 @@ When the latest `games_list` is empty, the lobby SHALL show "No games yet. Creat
 - **THEN** the user sees "No games yet. Create one!"
 
 ### Requirement: Disconnected lobby with manual retry
-When the connection is lost or cannot be opened, the lobby SHALL replace the list with "Can't reach the server." and a "Retry" button, and "Create game" SHALL be disabled. Retry SHALL open a new connection and subscribe again. The client SHALL NOT reconnect automatically.
+When the connection is lost or cannot be opened, the lobby SHALL replace the list with "Can't reach the server." and a "Retry" button, and "Create game" SHALL be disabled. When the client closed the connection because the user was inactive, the lobby SHALL show "You were disconnected for inactivity." instead of "Can't reach the server.", with the same "Retry" button and disabled "Create game". Retry SHALL open a new connection and subscribe again. The client SHALL NOT reconnect automatically.
 
 #### Scenario: Connection lost on the lobby
 - **GIVEN** the lobby is showing games
@@ -136,6 +136,11 @@ When the connection is lost or cannot be opened, the lobby SHALL replace the lis
 - **GIVEN** the user is on the create-game form
 - **WHEN** the connection closes
 - **THEN** the user returns to the lobby in its disconnected state
+
+#### Scenario: Disconnected for inactivity
+- **GIVEN** the user did not react to the inactivity alert
+- **WHEN** the client closes the connection
+- **THEN** the user sees "You were disconnected for inactivity.", a "Retry" button and a disabled "Create game", and not "Can't reach the server."
 
 #### Scenario: Retry succeeds
 - **GIVEN** the lobby is disconnected
