@@ -20,7 +20,10 @@ import { useFieldErrors } from './useFieldErrors'
 
 interface CreateGameFormProps {
   onSubmit: (request: CreateGameRequest) => void
+  onCancel: () => void
   serverError?: ServerError
+  /** Set while a submitted request waits for the server's answer. */
+  submitting?: boolean
 }
 
 const PLAYER_OPTIONS = Array.from(
@@ -30,7 +33,9 @@ const PLAYER_OPTIONS = Array.from(
 
 export function CreateGameForm({
   onSubmit,
+  onCancel,
   serverError,
+  submitting = false,
 }: CreateGameFormProps) {
   // Inputs keep their raw text, so a number field can be left empty while typing.
   const [values, setValues] = useState({
@@ -69,6 +74,8 @@ export function CreateGameForm({
 
   function handleSubmit(event: { preventDefault(): void }) {
     event.preventDefault()
+    // A disabled submit button alone does not stop every way of submitting.
+    if (submitting) return
     errors.markSubmitted()
     if ('request' in result) onSubmit(result.request)
   }
@@ -187,9 +194,23 @@ export function CreateGameForm({
 
         <ErrorMessage code={errors.formError} />
 
-        <button type="submit" className="btn btn-large form-submit">
-          Create
-        </button>
+        <div className="actions">
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={onCancel}
+            disabled={submitting}
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="btn btn-large"
+            disabled={submitting}
+          >
+            Create
+          </button>
+        </div>
       </form>
     </main>
   )

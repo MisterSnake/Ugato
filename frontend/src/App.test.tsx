@@ -363,6 +363,116 @@ describe('App cancel and lost connection', () => {
   })
 })
 
+const cancelButton = () => screen.getByRole('button', { name: 'Cancel' })
+const createButton = () => screen.getByRole('button', { name: 'Create' })
+
+describe('App create-game form cancel', () => {
+  it('returns to the current lobby without sending anything', async () => {
+    const { server, user } = renderLobby()
+    receiveGames(server, [game])
+    await user.click(createGameButton())
+
+    await user.click(cancelButton())
+
+    expect(screen.getByText('Partida 1')).toBeInTheDocument()
+    expect(createGameButton()).toBeEnabled()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(server.sent).toEqual([{ type: 'subscribe_lobby' }])
+    expect(FakeWebSocket.latest).toBe(server)
+  })
+
+  it('returns to the lobby after a server error, sending nothing more', async () => {
+    const { server, user } = await submitForm()
+    receive(server, { type: 'error', field: 'gameName', code: 'name_taken' })
+    const sentBefore = server.sent.length
+
+    await user.click(cancelButton())
+
+    expect(createGameButton()).toBeEnabled()
+    expect(server.sent).toHaveLength(sentBefore)
+  })
+
+  it('opens an empty form with defaults after cancelling', async () => {
+    const { user } = renderLobby()
+    await user.click(createGameButton())
+    await user.type(screen.getByLabelText('Your name'), 'Esteban')
+    await user.type(screen.getByLabelText('Game name'), 'Partida 1')
+
+    await user.click(cancelButton())
+    await user.click(createGameButton())
+
+    expect(screen.getByLabelText('Your name')).toHaveValue('')
+    expect(screen.getByLabelText('Game name')).toHaveValue('')
+    expect(
+      within(screen.getByRole('group', { name: 'Max players' })).getByRole(
+        'radio',
+        { name: '2' },
+      ),
+    ).toBeChecked()
+    expect(screen.getByLabelText('Board width')).toHaveValue(8)
+    expect(screen.getByLabelText('Board height')).toHaveValue(8)
+    expect(screen.getByLabelText('Timer')).toHaveDisplayValue('No timer')
+  })
+})
+
+const createGameRequests = (server: FakeWebSocket) =>
+  server.sent.filter(
+    (message) => (message as { type: string }).type === 'create_game',
+  )
+
+describe('App create-game form while submitting', () => {
+  it('sends one create_game and disables Create and Cancel', async () => {
+    const { server, user } = await submitForm()
+
+    expect(createGameRequests(server)).toHaveLength(1)
+    expect(createButton()).toBeDisabled()
+    expect(cancelButton()).toBeDisabled()
+
+    await user.click(createButton())
+
+    expect(createGameRequests(server)).toHaveLength(1)
+  })
+
+  it('does not lock the buttons when the form is invalid', async () => {
+    const { server, user } = renderLobby()
+    await user.click(createGameButton())
+
+    await user.click(createButton())
+
+    expect(server.sent).toEqual([{ type: 'subscribe_lobby' }])
+    expect(createButton()).toBeEnabled()
+    expect(cancelButton()).toBeEnabled()
+  })
+
+  it('unlocks the buttons when the server replies with an error', async () => {
+    const { server } = await submitForm()
+
+    receive(server, { type: 'error', field: 'gameName', code: 'name_taken' })
+
+    expect(screen.getByLabelText('Game name')).toHaveAccessibleDescription(
+      'That game name is already taken.',
+    )
+    expect(createButton()).toBeEnabled()
+    expect(cancelButton()).toBeEnabled()
+  })
+
+  it('shows the waiting screen when the game is created', async () => {
+    const { server } = await submitForm()
+
+    receive(server, { type: 'game_created', game })
+
+    expect(screen.getByText('Waiting for players...')).toBeInTheDocument()
+  })
+
+  it('shows the disconnected lobby when the connection is lost', async () => {
+    const { server } = await submitForm()
+
+    act(() => server.simulateServerClose())
+
+    expectDisconnectedLobby()
+  })
+})
+
 // A refresh discards the whole app; only browser storage survives it.
 function refresh(app: { unmount: () => void }) {
   app.unmount()
