@@ -170,23 +170,10 @@ select {
     padding: 0 0.5rem;
   }
 
-  /* It sits across the bottom edge of the card. Errors stay above it, as they
-     come before it in the flow. */
-  .form-submit {
-    display: block;
-    min-width: 12rem;
-    margin: 1.25rem auto -2.6rem;
-  }
-
   .actions {
     margin-top: 1.25rem;
     padding-bottom: 0.25rem;
   }
-}
-
-/* Room for the button that hangs below the card. */
-.form-card:has(.form-submit) {
-  margin-bottom: 3rem;
 }
 
 .pill {

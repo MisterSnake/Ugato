@@ -3,10 +3,17 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { CreateGameForm } from './CreateGameForm'
 
-function renderForm() {
+function renderForm({ submitting = false } = {}) {
   const onSubmit = vi.fn()
-  render(<CreateGameForm onSubmit={onSubmit} />)
-  return { onSubmit }
+  const onCancel = vi.fn()
+  render(
+    <CreateGameForm
+      onSubmit={onSubmit}
+      onCancel={onCancel}
+      submitting={submitting}
+    />,
+  )
+  return { onSubmit, onCancel }
 }
 
 const maxPlayers = () => screen.getByRole('group', { name: 'Max players' })
@@ -209,7 +216,10 @@ describe('CreateGameForm server errors', () => {
   const nameTaken = { field: 'gameName', code: 'name_taken' } as const
 
   it('shows the error on the matching field', () => {
-    render(<CreateGameForm onSubmit={vi.fn()} serverError={nameTaken} />)
+    render(<CreateGameForm
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+        serverError={nameTaken} />)
 
     expect(screen.getByLabelText('Game name')).toHaveAccessibleDescription(
       'That game name is already taken.',
@@ -219,7 +229,10 @@ describe('CreateGameForm server errors', () => {
   })
 
   it('hides the error once that field is edited', async () => {
-    render(<CreateGameForm onSubmit={vi.fn()} serverError={nameTaken} />)
+    render(<CreateGameForm
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+        serverError={nameTaken} />)
 
     await userEvent.type(screen.getByLabelText('Game name'), 'x')
 
@@ -232,6 +245,7 @@ describe('CreateGameForm server errors', () => {
     render(
       <CreateGameForm
         onSubmit={vi.fn()}
+        onCancel={vi.fn()}
         serverError={{ field: 'timer', code: 'invalid_timer' }}
       />,
     )
@@ -249,6 +263,7 @@ describe('CreateGameForm server errors', () => {
     render(
       <CreateGameForm
         onSubmit={vi.fn()}
+        onCancel={vi.fn()}
         serverError={{ field: 'maxPlayers', code: 'invalid_max_players' }}
       />,
     )
@@ -266,6 +281,7 @@ describe('CreateGameForm server errors', () => {
     render(
       <CreateGameForm
         onSubmit={vi.fn()}
+        onCancel={vi.fn()}
         serverError={{ code: 'already_in_game' }}
       />,
     )
@@ -273,5 +289,42 @@ describe('CreateGameForm server errors', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'You already have a game.',
     )
+  })
+})
+
+describe('CreateGameForm cancel', () => {
+  it('calls onCancel and submits nothing when Cancel is clicked', async () => {
+    const { onSubmit, onCancel } = renderForm()
+    const user = await fillForm()
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(onCancel).toHaveBeenCalledOnce()
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+})
+
+describe('CreateGameForm while submitting', () => {
+  it('disables Create and Cancel', () => {
+    renderForm({ submitting: true })
+
+    expect(submitButton()).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
+  })
+
+  it('does not submit a valid form when Enter is pressed in a field', async () => {
+    const { onSubmit } = renderForm({ submitting: true })
+    const user = await fillForm()
+
+    await user.type(screen.getByLabelText('Game name'), '{Enter}')
+
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('enables Create and Cancel when not submitting', () => {
+    renderForm()
+
+    expect(submitButton()).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled()
   })
 })

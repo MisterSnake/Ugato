@@ -28,7 +28,8 @@ import { WinnerScreen } from './screens/WinnerScreen'
 
 type View =
   | { screen: 'home'; notice?: string }
-  | { screen: 'form'; serverError?: ServerError }
+  // `submitting` is set from a sent create_game until the server answers it.
+  | { screen: 'form'; serverError?: ServerError; submitting?: boolean }
   // Only the name is kept: the game itself is always read from the live lobby.
   | { screen: 'join'; gameName: string; serverError?: ServerError }
   // `me` is the user's own name in the game.
@@ -107,7 +108,8 @@ function viewAfterGameState(view: View, state: GameState): View {
 function viewAfterServerError(view: View, serverError: ServerError): View {
   switch (view.screen) {
     case 'form':
-      return { ...view, serverError }
+      // The answer ends the submit, so the form is usable again.
+      return { screen: 'form', serverError }
     case 'join':
       if (serverError.code === 'game_in_progress') {
         return { screen: 'home', notice: GAME_STARTED_NOTICE }
@@ -323,6 +325,9 @@ function App({ createSocket = createGameSocket }: AppProps) {
   function createGame(request: CreateGameRequest) {
     // "Create game" is only enabled while there is a connected socket.
     socketRef.current?.createGame(request)
+    setView((current) =>
+      current.screen === 'form' ? { ...current, submitting: true } : current,
+    )
   }
 
   function joinGame(request: JoinGameRequest) {
@@ -337,6 +342,11 @@ function App({ createSocket = createGameSocket }: AppProps) {
       cancelledRef.current = true
       socketRef.current?.cancel()
     } else socketRef.current?.leave()
+    setView({ screen: 'home' })
+  }
+
+  // Leaving a form or a finished game sends nothing: the lobby is already live.
+  function goHome() {
     setView({ screen: 'home' })
   }
 
@@ -383,7 +393,12 @@ function App({ createSocket = createGameSocket }: AppProps) {
         )
       case 'form':
         return (
-          <CreateGameForm onSubmit={createGame} serverError={view.serverError} />
+          <CreateGameForm
+            onSubmit={createGame}
+            onCancel={goHome}
+            serverError={view.serverError}
+            submitting={view.submitting}
+          />
         )
       case 'join': {
         const game = lobby.games.find(({ name }) => name === view.gameName)
@@ -392,7 +407,7 @@ function App({ createSocket = createGameSocket }: AppProps) {
             <JoinGameForm
               game={game}
               onSubmit={joinGame}
-              onBack={() => setView({ screen: 'home' })}
+              onBack={goHome}
               serverError={view.serverError}
             />
           )
@@ -431,7 +446,7 @@ function App({ createSocket = createGameSocket }: AppProps) {
             gameOver={view.gameOver}
             players={view.players}
             me={view.me}
-            onClose={() => setView({ screen: 'home' })}
+            onClose={goHome}
           />
         )
     }
