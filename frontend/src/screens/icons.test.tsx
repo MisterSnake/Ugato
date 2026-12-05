@@ -6,6 +6,7 @@ import {
   GridIcon,
   LockIcon,
   PaletteIcon,
+  StarIcon,
   UserIcon,
   UsersIcon,
 } from './icons'
@@ -20,6 +21,7 @@ describe('icons', () => {
       GridIcon,
       ClockIcon,
       UserIcon,
+      StarIcon,
     }),
   )('%s is a decorative svg', (_name, Icon) => {
     const { container } = render(<Icon />)

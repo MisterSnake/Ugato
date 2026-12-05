@@ -1,5 +1,6 @@
 import { formatClock } from '../game/clock'
 import type { GameState } from '../game/types'
+import { Countdown } from './Countdown'
 import { useCountdown } from './useCountdown'
 
 interface TurnTextProps {
@@ -22,9 +23,9 @@ export function TurnText({ state, text, position }: TurnTextProps) {
         <>
           {' '}
           {/* Hidden, or every tick of the countdown would be read aloud. */}
-          <span aria-hidden="true" className="clock">
+          <Countdown size="clock-time" aria-hidden="true" className="clock">
             {`(${formatClock(msLeft)})`}
-          </span>
+          </Countdown>
         </>
       )}
       {position && ` (${position})`}

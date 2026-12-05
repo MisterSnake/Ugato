@@ -6,10 +6,12 @@ import type {
   Position,
   VoteFailed,
 } from '../game/types'
+import { shortName } from '../game/shortName'
 import { turnStatus } from '../game/turnStatus'
 import { canProposeEnd } from '../game/voteStatus'
 import { colorLabel } from './colorLabel'
 import { GameBoard } from './GameBoard'
+import { ClockIcon, StarIcon } from './icons'
 import { PlayerClock } from './PlayerClock'
 import { PreparationOverlay } from './PreparationOverlay'
 import { TurnText } from './TurnText'
@@ -192,26 +194,44 @@ export function GameScreen({
       )}
 
       <ol aria-label="Players" className="scores">
-        {state.turnOrder.map((name) => (
-          <li key={name}>
-            <span
-              aria-hidden="true"
-              className={`swatch color-${colorOf(name)}`}
-            />
-            {`${name} ${state.scores[name]}`}
-            {state.leftPlayers.includes(name) && ' (left)'}
-            {state.clocks && (
-              <>
-                {' '}
-                <PlayerClock
-                  state={state}
-                  player={name}
-                  msLeft={state.clocks[name]}
-                />
-              </>
-            )}
-          </li>
-        ))}
+        {state.turnOrder.map((name) => {
+          // Shortened here only: everywhere else shows the full name.
+          const shown = shortName(name)
+          return (
+            <li key={name}>
+              <span
+                aria-hidden="true"
+                className={`swatch color-${colorOf(name)}`}
+              />
+              <span
+                className="player-name"
+                title={shown === name ? undefined : name}
+              >
+                {shown}
+              </span>{' '}
+              <span className={`score color-${colorOf(name)}`}>
+                <StarIcon />
+                <span className="visually-hidden">score </span>
+                {state.scores[name]}
+              </span>
+              {state.leftPlayers.includes(name) && ' (left)'}
+              {state.clocks && (
+                <>
+                  {' '}
+                  <span className="player-clock">
+                    <ClockIcon />
+                    <span className="visually-hidden">time </span>
+                    <PlayerClock
+                      state={state}
+                      player={name}
+                      msLeft={state.clocks[name]}
+                    />
+                  </span>
+                </>
+              )}
+            </li>
+          )
+        })}
       </ol>
       <button
         type="button"

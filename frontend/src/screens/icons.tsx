@@ -121,3 +121,11 @@ export function UserIcon(props: IconProps) {
     </Icon>
   )
 }
+
+export function StarIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="m12 1.5 3.2 6.6 7.3 1-5.3 5.1 1.3 7.2L12 18l-6.5 3.4 1.3-7.2-5.3-5.1 7.3-1Z" />
+    </Icon>
+  )
+}

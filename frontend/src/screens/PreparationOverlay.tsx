@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Preparation } from '../game/types'
+import { Countdown } from './Countdown'
 import { useCountdown } from './useCountdown'
 
 interface PreparationOverlayProps {
@@ -29,7 +30,8 @@ export function PreparationOverlay({
     <div className="preparation-backdrop">
       <section aria-label="Preparation" className="card preparation">
         <p className="preparation-title">
-          {`The game starts in ${Math.ceil(msLeft / 1000)}`}
+          {'The game starts in '}
+          <Countdown size="seconds">{Math.ceil(msLeft / 1000)}</Countdown>
         </p>
         <p>
           {firstPlayer === me ? 'You play first' : `${firstPlayer} plays first`}

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Vote } from '../game/types'
 import { voteCountdown } from '../game/voteCountdown'
 import { voteProgress, voteTitle } from '../game/voteStatus'
+import { Countdown } from './Countdown'
 
 interface VotePanelProps {
   /** The vote of the latest state. Each state brings a new object. */
@@ -34,7 +35,11 @@ export function VotePanel({ vote, me, onVote }: VotePanelProps) {
   return (
     <section aria-label="Vote to end the game" className="card vote-panel">
       <p className="vote-title">{voteTitle(vote, me)}</p>
-      <p>{`${voteProgress(vote)}, ${secondsLeft} s left`}</p>
+      <p>
+        {`${voteProgress(vote)}, `}
+        <Countdown size="seconds">{secondsLeft}</Countdown>
+        {' s left'}
+      </p>
       {vote.proposer !== me &&
         (vote.yourVote ? (
           <p>You have voted.</p>
