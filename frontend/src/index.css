@@ -1188,6 +1188,18 @@ dd {
   }
 }
 
+/* Why an action is disabled, under it. */
+.hint {
+  margin: 0.5rem 0 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+/* The wait alert has up to three answers, which wrap on narrow screens. */
+.wait-alert-actions {
+  flex-wrap: wrap;
+}
+
 /* Wraps the current screen only so it can be made inert, without a box. */
 .screen-frame {
   display: contents;

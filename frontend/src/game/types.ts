@@ -107,6 +107,11 @@ export interface InactivityAlert {
   seconds: number
 }
 
+export interface WaitAlert {
+  /** How long the alert waits for the host's answer. */
+  seconds: number
+}
+
 export interface PlayerRemoved {
   /** Who was removed from the game for inactivity. */
   player: string
@@ -123,9 +128,10 @@ export interface LobbyState {
   status: 'connecting' | 'ready' | 'disconnected'
   /**
    * Why the connection was closed on purpose: by the client because the user
-   * was idle, or by the server after removing them from a game for inactivity.
+   * was idle, or by the server after removing them from a game for inactivity
+   * or after closing their game because its wait alert went unanswered.
    */
-  reason?: 'idle' | 'removed'
+  reason?: 'idle' | 'removed' | 'wait_expired'
   games: GameSummary[]
 }
 
@@ -163,6 +169,8 @@ export type ErrorCode =
   | 'already_voted'
   | 'proposer_cannot_vote'
   | 'invalid_vote'
+  | 'start_unavailable'
+  | 'not_enough_players'
   | 'already_in_game'
   | 'invalid_message'
 
@@ -187,5 +195,8 @@ export type ServerMessage =
   | { type: 'inactivity_cleared' }
   | { type: 'removed_for_inactivity' }
   | ({ type: 'player_removed' } & PlayerRemoved)
+  | ({ type: 'wait_alert' } & WaitAlert)
+  | { type: 'wait_cleared' }
+  | { type: 'wait_expired' }
   | ({ type: 'game_over' } & GameOver)
   | ({ type: 'error' } & ServerError)

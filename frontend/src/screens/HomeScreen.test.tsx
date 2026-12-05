@@ -122,6 +122,20 @@ describe('HomeScreen', () => {
     expect(onRetry).toHaveBeenCalledOnce()
   })
 
+  it('says when the game was closed after an unanswered wait alert', () => {
+    renderHome({
+      lobby: { status: 'disconnected', reason: 'wait_expired', games: [] },
+    })
+
+    expect(
+      screen.getByText('Your game was closed because you did not answer.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText("Can't reach the server."),
+    ).not.toBeInTheDocument()
+    expect(createGameButton()).toBeDisabled()
+  })
+
   it('says when the user was removed from a game for inactivity', async () => {
     const { onRetry } = renderHome({
       lobby: { status: 'disconnected', reason: 'removed', games: [] },

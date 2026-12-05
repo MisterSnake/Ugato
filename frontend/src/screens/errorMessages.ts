@@ -36,6 +36,8 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   already_voted: 'You have already voted.',
   proposer_cannot_vote: 'Your proposal already counts as your vote.',
   invalid_vote: 'That vote is not valid.',
+  start_unavailable: 'The game cannot be started yet.',
+  not_enough_players: `At least ${MIN_PLAYERS} players are needed.`,
   already_in_game: 'You already have a game.',
   invalid_message: 'The server could not read the request.',
 }

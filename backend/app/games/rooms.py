@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING
 
 from app.games.models import Game, Player
+from app.games.waiting import WaitWatch
 
 if TYPE_CHECKING:
     from app.games.ws import ClientSession
@@ -14,11 +16,22 @@ class Room:
     Once the game has started, a host who leaves is no longer in the room.
     """
 
-    def __init__(self, game: Game, host: ClientSession) -> None:
+    def __init__(
+        self, game: Game, host: ClientSession, wait: WaitWatch | None = None
+    ) -> None:
         self.game = game
         self.host: ClientSession | None = host
         # In join order, like the players of the game.
         self.joined: dict[ClientSession, Player] = {}
+        # The wait counter and alert, which only matter before the start.
+        self.wait = wait or WaitWatch()
+        # Acts on the next deadline of `wait`, while the game waits.
+        self.wait_timer: asyncio.Task[None] | None = None
+
+    def stop_wait_timer(self) -> None:
+        if self.wait_timer is not None:
+            self.wait_timer.cancel()
+            self.wait_timer = None
 
 
 class GameRooms:
@@ -30,8 +43,15 @@ class GameRooms:
     def __init__(self) -> None:
         self._rooms: dict[str, Room] = {}
 
-    def open(self, game: Game, host: ClientSession) -> None:
-        self._rooms[self._key(game)] = Room(game, host)
+    def open(
+        self, game: Game, host: ClientSession, wait: WaitWatch | None = None
+    ) -> Room:
+        room = Room(game, host, wait)
+        self._rooms[self._key(game)] = room
+        return room
+
+    def room(self, game: Game) -> Room | None:
+        return self._find(game)
 
     def add(self, game: Game, session: ClientSession, player: Player) -> None:
         self._rooms[self._key(game)].joined[session] = player
@@ -66,6 +86,7 @@ class GameRooms:
         room = self._find(game)
         if room is None:
             return []
+        room.stop_wait_timer()
         del self._rooms[self._key(game)]
         return list(room.joined)
 

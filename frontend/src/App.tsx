@@ -14,7 +14,9 @@ import type {
   Role,
   ServerError,
   VoteFailed,
+  WaitAlert as WaitAlertMessage,
 } from './game/types'
+import { MIN_PLAYERS } from './game/validation'
 import { waitingGameFlag } from './game/waitingGameFlag'
 import { CreateGameForm } from './screens/CreateGameForm'
 import { GameScreen } from './screens/GameScreen'
@@ -22,6 +24,7 @@ import { HomeScreen } from './screens/HomeScreen'
 import { IdleAlert } from './screens/IdleAlert'
 import { InactivityAlert } from './screens/InactivityAlert'
 import { JoinGameForm } from './screens/JoinGameForm'
+import { WaitAlert } from './screens/WaitAlert'
 import { WaitingScreen } from './screens/WaitingScreen'
 import { useIdleDisconnect } from './screens/useIdleDisconnect'
 import { WinnerScreen } from './screens/WinnerScreen'
@@ -33,7 +36,18 @@ type View =
   // Only the name is kept: the game itself is always read from the live lobby.
   | { screen: 'join'; gameName: string; serverError?: ServerError }
   // `me` is the user's own name in the game.
-  | { screen: 'waiting'; game: GameSummary; role: Role; me: string }
+  | {
+      screen: 'waiting'
+      game: GameSummary
+      role: Role
+      me: string
+      /** The host's open wait alert, until it is answered. */
+      waitAlert?: WaitAlertMessage
+      /** Set by the first wait alert: the host may then start the game early. */
+      startAvailable?: boolean
+      /** Set from a sent start_game until the server answers it. */
+      startPending?: boolean
+    }
   // The states name players only, so their colors come from the waiting room.
   | {
       screen: 'playing'
@@ -63,7 +77,8 @@ const IDLE_SCREENS: ReadonlySet<View['screen']> = new Set([
 const CONNECTING: LobbyState = { status: 'connecting', games: [] }
 const DISCONNECTED: LobbyState = { status: 'disconnected', games: [] }
 const DISCONNECTED_IDLE: LobbyState = { ...DISCONNECTED, reason: 'idle' }
-const DISCONNECTED_REMOVED: LobbyState = { ...DISCONNECTED, reason: 'removed' }
+// Why the server closed the connection on purpose, as the lobby tells it.
+type ServerCloseReason = 'removed' | 'wait_expired'
 
 const CONNECTION_LOST_NOTICES: Record<Role, string> = {
   host: 'Connection lost, the game was removed',
@@ -121,12 +136,23 @@ function viewAfterServerError(view: View, serverError: ServerError): View {
         return { screen: 'home', notice: GAME_GONE_NOTICE }
       }
       return { ...view, serverError }
-    case 'home':
     case 'waiting':
+      // A rejected start leaves the game waiting, so it can be tried again.
+      return serverError.code === 'not_enough_players' ||
+        serverError.code === 'start_unavailable'
+        ? { ...view, startPending: false }
+        : view
+    case 'home':
     case 'playing':
     case 'finished':
       return view
   }
+}
+
+function withoutWaitAlert(view: View): View {
+  return view.screen === 'waiting' && view.waitAlert
+    ? { ...view, waitAlert: undefined }
+    : view
 }
 
 function withoutInactivityAlert(view: View): View {
@@ -166,8 +192,8 @@ function App({ createSocket = createGameSocket }: AppProps) {
   const socketRef = useRef<GameSocket | null>(null)
   // Set from the moment the user cancels their game until they enter another.
   const cancelledRef = useRef(false)
-  // Set when the server says it removed the user, before it closes the socket.
-  const removedRef = useRef(false)
+  // Set when the server says why it is about to close the socket.
+  const serverCloseRef = useRef<ServerCloseReason | null>(null)
 
   // Cleared here, not in initialView, which StrictMode runs twice.
   useEffect(() => waitingGameFlag.clear(), [])
@@ -263,7 +289,20 @@ function App({ createSocket = createGameSocket }: AppProps) {
       ),
     )
     socket.on('removed_for_inactivity', () => {
-      removedRef.current = true
+      serverCloseRef.current = 'removed'
+    })
+    socket.on('wait_alert', (waitAlert) =>
+      setView((current) =>
+        current.screen === 'waiting'
+          ? { ...current, waitAlert, startAvailable: true }
+          : current,
+      ),
+    )
+    socket.on('wait_cleared', () => setView(withoutWaitAlert))
+    socket.on('wait_expired', () => {
+      // The game is gone on purpose, so no lost-game notice after a refresh.
+      waitingGameFlag.clear()
+      serverCloseRef.current = 'wait_expired'
     })
     socket.on('game_over', (gameOver) => {
       waitingGameFlag.clear()
@@ -289,9 +328,9 @@ function App({ createSocket = createGameSocket }: AppProps) {
       if (intentional) return
       waitingGameFlag.clear()
       socketRef.current = null
-      if (removedRef.current) {
+      if (serverCloseRef.current) {
         // Not a lost connection: the server closed it on purpose.
-        setLobby(DISCONNECTED_REMOVED)
+        setLobby({ ...DISCONNECTED, reason: serverCloseRef.current })
         setView({ screen: 'home' })
         return
       }
@@ -302,7 +341,7 @@ function App({ createSocket = createGameSocket }: AppProps) {
   }
 
   function connect() {
-    removedRef.current = false
+    serverCloseRef.current = null
     socketRef.current = openSocket()
     socketRef.current.subscribeLobby()
   }
@@ -355,6 +394,19 @@ function App({ createSocket = createGameSocket }: AppProps) {
     setView(withoutInactivityAlert)
   }
 
+  function keepWaiting() {
+    socketRef.current?.keepWaiting()
+    setView(withoutWaitAlert)
+  }
+
+  function startGame() {
+    if (view.screen !== 'waiting' || view.startPending) return
+    socketRef.current?.startGame()
+    setView((current) =>
+      current.screen === 'waiting' ? { ...current, startPending: true } : current,
+    )
+  }
+
   const inactivityAlert =
     view.screen === 'playing' ? view.inactivityAlert : undefined
 
@@ -363,7 +415,11 @@ function App({ createSocket = createGameSocket }: AppProps) {
       {/* Always rendered, so the screen is not remounted when the alert opens. */}
       <div
         className="screen-frame"
-        inert={idle.alertOpen || inactivityAlert !== undefined}
+        inert={
+          idle.alertOpen ||
+          inactivityAlert !== undefined ||
+          (view.screen === 'waiting' && view.waitAlert !== undefined)
+        }
       >
         {renderScreen()}
       </div>
@@ -374,6 +430,16 @@ function App({ createSocket = createGameSocket }: AppProps) {
         <InactivityAlert
           alert={inactivityAlert}
           onAnswer={answerInactivityAlert}
+        />
+      )}
+      {view.screen === 'waiting' && view.waitAlert && (
+        <WaitAlert
+          alert={view.waitAlert}
+          canStart={view.game.players.length >= MIN_PLAYERS}
+          pending={view.startPending ?? false}
+          onKeepWaiting={keepWaiting}
+          onStartNow={startGame}
+          onCancel={() => leaveGame(view.role)}
         />
       )}
     </>
@@ -419,6 +485,9 @@ function App({ createSocket = createGameSocket }: AppProps) {
             game={view.game}
             role={view.role}
             onLeave={() => leaveGame(view.role)}
+            startAvailable={view.startAvailable}
+            startPending={view.startPending}
+            onStart={startGame}
           />
         )
       case 'playing':

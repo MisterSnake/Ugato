@@ -1570,3 +1570,158 @@ describe('App removed from a game for inactivity', () => {
     expect(screen.queryByText(REMOVED_MESSAGE)).not.toBeInTheDocument()
   })
 })
+
+describe('App wait alert', () => {
+  const WAIT_ALERT = 'Your game is still waiting for players'
+  const WAIT_EXPIRED_MESSAGE = 'Your game was closed because you did not answer.'
+  const HOST_NOTICE = 'Connection lost, the game was removed'
+  const roomy: GameSummary = { ...game, maxPlayers: 3 }
+  const roomyWithAna = withPlayers(roomy, ana)
+
+  const waitAlert = () =>
+    screen.queryByRole('alertdialog', { name: WAIT_ALERT })
+  const inAlert = (name: string) =>
+    within(screen.getByRole('alertdialog', { name: WAIT_ALERT })).queryByRole(
+      'button',
+      { name },
+    )
+  const sentTypes = (server: FakeWebSocket) =>
+    server.sent.map((message) => (message as { type: string }).type)
+
+  /** Wait as the host of a 3-seat game, with Ana or alone, and get alerted. */
+  async function alertHost(withAna = true) {
+    const app = await submitForm()
+    receive(app.server, { type: 'game_created', game: roomy })
+    if (withAna) receive(app.server, { type: 'game_updated', game: roomyWithAna })
+    receive(app.server, { type: 'wait_alert', seconds: 60 })
+    return app
+  }
+
+  it('opens the alert over the waiting screen', async () => {
+    await alertHost()
+
+    expect(waitAlert()).toHaveTextContent('Closing in 60 s')
+    expect(inAlert('Keep waiting')).toHaveFocus()
+    expect(
+      screen.getByText('Waiting for players...').closest('[inert]'),
+    ).not.toBeNull()
+  })
+
+  it('offers "Start now" in the alert as players join', async () => {
+    const { server } = await alertHost(false)
+    expect(inAlert('Start now')).toBeNull()
+
+    receive(server, { type: 'game_updated', game: roomyWithAna })
+
+    expect(inAlert('Start now')).toBeEnabled()
+  })
+
+  it('sends keep_waiting, closes the alert and then offers "Start now"', async () => {
+    const { server, user } = await alertHost()
+
+    await user.click(inAlert('Keep waiting')!)
+
+    expect(server.sent.at(-1)).toEqual({ type: 'keep_waiting' })
+    expect(waitAlert()).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Start now' })).toBeEnabled()
+  })
+
+  it('sends start_game once from the waiting screen', async () => {
+    const { server, user } = await alertHost()
+    await user.click(inAlert('Keep waiting')!)
+    receive(server, { type: 'wait_cleared' })
+    const start = screen.getByRole('button', { name: 'Start now' })
+
+    await user.click(start)
+    await user.click(start)
+
+    expect(sentTypes(server).filter((t) => t === 'start_game')).toHaveLength(1)
+    expect(start).toBeDisabled()
+  })
+
+  it('starts the game from the alert', async () => {
+    const { server, user } = await alertHost()
+
+    await user.click(inAlert('Start now')!)
+    await user.click(inAlert('Start now')!)
+    receive(server, {
+      type: 'game_updated',
+      game: { ...roomyWithAna, maxPlayers: 2, status: 'playing' },
+    })
+    receive(server, { type: 'game_started', state: opening })
+
+    expect(sentTypes(server).filter((t) => t === 'start_game')).toHaveLength(1)
+    expect(waitAlert()).not.toBeInTheDocument()
+    expect(turnBar()).toBeInTheDocument()
+  })
+
+  it('closes the alert when the game fills up', async () => {
+    const { server } = await alertHost()
+
+    receive(server, { type: 'game_started', state: opening })
+
+    expect(waitAlert()).not.toBeInTheDocument()
+    expect(turnBar()).toBeInTheDocument()
+  })
+
+  it('re-enables the alert without "Start now" after not_enough_players', async () => {
+    const { server, user } = await alertHost()
+    await user.click(inAlert('Start now')!)
+    expect(inAlert('Keep waiting')).toBeDisabled()
+
+    receive(server, { type: 'game_updated', game: roomy })
+    receive(server, { type: 'error', code: 'not_enough_players' })
+
+    expect(inAlert('Start now')).toBeNull()
+    expect(inAlert('Keep waiting')).toBeEnabled()
+    expect(inAlert('Cancel game')).toBeEnabled()
+  })
+
+  it('cancels the game from the alert, with no notice', async () => {
+    const { server, user } = await alertHost()
+
+    await user.click(inAlert('Cancel game')!)
+
+    expect(server.sent.at(-1)).toEqual({ type: 'cancel_game' })
+    expect(waitAlert()).not.toBeInTheDocument()
+    expect(createGameButton()).toBeEnabled()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  async function expireWait() {
+    const app = await alertHost()
+    receive(app.server, { type: 'wait_expired' })
+    act(() => app.server.simulateServerClose())
+    return app
+  }
+
+  it('shows why the lobby is disconnected after an unanswered alert', async () => {
+    await expireWait()
+
+    expect(waitAlert()).not.toBeInTheDocument()
+    expect(screen.getByText(WAIT_EXPIRED_MESSAGE)).toBeInTheDocument()
+    expect(screen.queryByText("Can't reach the server.")).not.toBeInTheDocument()
+    expect(screen.queryByText(HOST_NOTICE)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    expect(createGameButton()).toBeDisabled()
+  })
+
+  it('shows no lost-game notice after a refresh either', async () => {
+    refresh(await expireWait())
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('brings the list back on Retry', async () => {
+    const { user } = await expireWait()
+
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    const retried = FakeWebSocket.latest
+    act(() => retried.simulateOpen())
+    receiveGames(retried, [game])
+
+    expect(screen.getByText('Partida 1')).toBeInTheDocument()
+    expect(screen.queryByText(WAIT_EXPIRED_MESSAGE)).not.toBeInTheDocument()
+    expect(createGameButton()).toBeEnabled()
+  })
+})

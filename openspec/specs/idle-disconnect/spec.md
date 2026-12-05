@@ -7,7 +7,7 @@ Releases WebSocket connections that nobody is using: the client warns a user who
 ## Requirements
 
 ### Requirement: Screens covered by the inactivity period
-The client SHALL track inactivity only on the lobby list, the create-game form, the join form and the winner screen. It SHALL NOT track inactivity in the waiting room or on the game screen; inactivity during a started game is handled by the server, as `inactivity-expulsion` describes. Entering a covered screen SHALL start a full inactivity period, and leaving it for an exempt screen SHALL stop the period and close any open alert.
+The client SHALL track inactivity only on the lobby list, the create-game form, the join form and the winner screen. It SHALL NOT track inactivity in the waiting room or on the game screen; a host's inactivity in the waiting room is handled by the server, as `waiting-timeout` describes, and inactivity during a started game is handled by the server, as `inactivity-expulsion` describes. Entering a covered screen SHALL start a full inactivity period, and leaving it for an exempt screen SHALL stop the period and close any open alert.
 
 #### Scenario: Idle on the lobby
 - **GIVEN** the user is on the lobby with a live connection

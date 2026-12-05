@@ -356,3 +356,46 @@ describe('createGameSocket voting', () => {
     expect(server.sent).toEqual([{ type: 'still_here' }])
   })
 })
+
+describe('createGameSocket waiting timeout', () => {
+  beforeEach(() => {
+    FakeWebSocket.instances = []
+  })
+
+  it('passes wait_alert to its handlers', () => {
+    const { client, server } = connect()
+    const handler = vi.fn()
+    client.on('wait_alert', handler)
+
+    server.simulateMessage({ type: 'wait_alert', seconds: 60 })
+
+    expect(handler).toHaveBeenCalledExactlyOnceWith({ seconds: 60 })
+  })
+
+  it.each(['wait_cleared', 'wait_expired'] as const)(
+    'passes %s to its handlers',
+    (event) => {
+      const { client, server } = connect()
+      const handler = vi.fn()
+      client.on(event, handler)
+
+      server.simulateMessage({ type: event })
+
+      expect(handler).toHaveBeenCalledOnce()
+    },
+  )
+
+  it('sends keep_waiting and start_game, queued until the socket opens', () => {
+    const { client, server } = connect()
+
+    client.keepWaiting()
+    client.startGame()
+    expect(server.sent).toEqual([])
+    server.simulateOpen()
+
+    expect(server.sent).toEqual([
+      { type: 'keep_waiting' },
+      { type: 'start_game' },
+    ])
+  })
+})
