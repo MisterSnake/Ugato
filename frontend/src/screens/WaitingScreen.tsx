@@ -1,5 +1,5 @@
 import type { GameSummary, Role } from '../game/types'
-import { TIMER_LABELS } from '../game/validation'
+import { MIN_PLAYERS, TIMER_LABELS } from '../game/validation'
 import { colorLabel } from './colorLabel'
 import { ClockIcon, GamepadIcon, GridIcon, UsersIcon } from './icons'
 import { USpinner } from './USpinner'
@@ -8,6 +8,11 @@ interface WaitingScreenProps {
   game: GameSummary
   role: Role
   onLeave: () => void
+  /** Whether the host may start the game early: a wait alert was sent. */
+  startAvailable?: boolean
+  /** Whether "Start now" was clicked and the server has not answered yet. */
+  startPending?: boolean
+  onStart?: () => void
 }
 
 const LEAVE_LABELS: Record<Role, string> = {
@@ -15,7 +20,16 @@ const LEAVE_LABELS: Record<Role, string> = {
   player: 'Leave game',
 }
 
-export function WaitingScreen({ game, role, onLeave }: WaitingScreenProps) {
+export function WaitingScreen({
+  game,
+  role,
+  onLeave,
+  startAvailable = false,
+  startPending = false,
+  onStart,
+}: WaitingScreenProps) {
+  const showStart = role === 'host' && startAvailable
+  const tooFew = game.players.length < MIN_PLAYERS
   return (
     <main className="screen">
       <h1>Waiting for players...</h1>
@@ -60,13 +74,31 @@ export function WaitingScreen({ game, role, onLeave }: WaitingScreenProps) {
           <dd>{TIMER_LABELS[game.timer]}</dd>
         </div>
       </dl>
-      <button
-        type="button"
-        className="btn-danger btn-large"
-        onClick={onLeave}
-      >
-        {LEAVE_LABELS[role]}
-      </button>
+      <div className="actions">
+        {showStart && (
+          <button
+            type="button"
+            className="btn btn-large"
+            disabled={tooFew || startPending}
+            aria-describedby={tooFew ? 'start-hint' : undefined}
+            onClick={onStart}
+          >
+            Start now
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn-danger btn-large"
+          onClick={onLeave}
+        >
+          {LEAVE_LABELS[role]}
+        </button>
+      </div>
+      {showStart && tooFew && (
+        <p id="start-hint" className="hint">
+          {`At least ${MIN_PLAYERS} players are needed`}
+        </p>
+      )}
     </main>
   )
 }

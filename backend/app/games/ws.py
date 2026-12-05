@@ -7,6 +7,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, WebSocket, status
 
+from app.games import waiting
 from app.games.fanout import send_to_each
 from app.games.lobby import LobbyHub, game_summary, get_lobby_hub, lobby_snapshot
 from app.games.match import (
@@ -29,7 +30,14 @@ from app.games.match import (
 )
 from app.games.models import Game, Player, TimerMode
 from app.games.registry import GameRegistry, get_registry
-from app.games.rooms import GameRooms, get_game_rooms
+from app.games.rooms import GameRooms, Room, get_game_rooms
+from app.games.waiting import (
+    WAIT_ALERT_SECONDS,
+    WAIT_SECONDS,
+    WaitWatch,
+    get_wait_alert_seconds,
+    get_wait_seconds,
+)
 from app.games.validation import (
     TIMER_MODES,
     TimerSettings,
@@ -47,6 +55,8 @@ router = APIRouter()
 GRACE_SECONDS = 0.5
 # The close code of a connection whose player was expelled for inactivity.
 REMOVED_FOR_INACTIVITY = 4000
+# The close code of a host whose game was closed after an unanswered wait alert.
+WAIT_EXPIRED = 4001
 
 
 @dataclass(frozen=True)
@@ -59,7 +69,11 @@ class Timing:
     )
     grace_seconds: float = GRACE_SECONDS
     idle_seconds: float = IDLE_SECONDS
+    # The inactivity alert of a started game.
     alert_seconds: float = ALERT_SECONDS
+    # The wait counter of a game that has not started, and its host's alert.
+    wait_seconds: float = WAIT_SECONDS
+    wait_alert_seconds: float = WAIT_ALERT_SECONDS
 
 
 def get_grace_seconds() -> float:
@@ -74,9 +88,17 @@ def get_timing(
     grace_seconds: Annotated[float, Depends(get_grace_seconds)],
     idle_seconds: Annotated[float, Depends(get_idle_seconds)],
     alert_seconds: Annotated[float, Depends(get_alert_seconds)],
+    wait_seconds: Annotated[float, Depends(get_wait_seconds)],
+    wait_alert_seconds: Annotated[float, Depends(get_wait_alert_seconds)],
 ) -> Timing:
     return Timing(
-        vote_seconds, timer_modes, grace_seconds, idle_seconds, alert_seconds
+        vote_seconds=vote_seconds,
+        timer_modes=timer_modes,
+        grace_seconds=grace_seconds,
+        idle_seconds=idle_seconds,
+        alert_seconds=alert_seconds,
+        wait_seconds=wait_seconds,
+        wait_alert_seconds=wait_alert_seconds,
     )
 
 
@@ -266,6 +288,10 @@ class ClientSession:
                 await self._leave()
             case {"type": "still_here"}:
                 await self._answer_alert()
+            case {"type": "keep_waiting"}:
+                await self._keep_waiting()
+            case {"type": "start_game"}:
+                await self._start_early()
             case _:
                 await send_error(self._websocket, "invalid_message")
 
@@ -393,12 +419,98 @@ class ClientSession:
             await send_error(self._websocket, "name_taken", "gameName")
             return
         self._registry.add(game)
-        self._rooms.open(game, self)
+        wait = WaitWatch(
+            self._timing.wait_seconds,
+            self._timing.wait_alert_seconds,
+            self._timing.grace_seconds,
+        )
+        room = self._rooms.open(game, self, wait)
         self._role = HostRole(game)
+        self._sync_wait_timer(room)
         await self._websocket.send_json(
             {"type": "game_created", "game": game_summary(game)}
         )
         await self._broadcast_lobby()
+
+    def _sync_wait_timer(self, room: Room) -> None:
+        """Make the wait timer match the room's wait. It must follow every change."""
+        room.stop_wait_timer()
+        deadline = room.wait.deadline()
+        if deadline is not None:
+            epoch, seconds = deadline
+            room.wait_timer = asyncio.create_task(
+                self._expire_wait(room, epoch, seconds)
+            )
+
+    async def _expire_wait(self, room: Room, epoch: int, delay: float) -> None:
+        """Alert the host, or close the game, when the next deadline comes.
+
+        It only uses the room, so it keeps working after this connection is gone.
+        """
+        await asyncio.sleep(delay)
+        _keep_expiring_task()
+        if room.wait_timer is asyncio.current_task():
+            room.wait_timer = None
+        outcome = room.wait.expire(epoch)
+        host = room.host
+        if outcome is None or host is None:
+            return
+        if isinstance(outcome, waiting.Alerted):
+            self._sync_wait_timer(room)
+            await send_to_each(
+                [host.websocket],
+                {"type": "wait_alert", "seconds": room.wait.alert_seconds},
+            )
+        else:
+            await host.close_unanswered_game()
+
+    async def close_unanswered_game(self) -> None:
+        """Remove the game this connection hosts, whose wait alert went unanswered.
+
+        The connection is then closed, so its own close finds no game to end.
+        """
+        players = self._end_game()
+        if players is None:
+            return
+        await self._announce_end(players)
+        try:
+            await self._websocket.send_json({"type": "wait_expired"})
+            await self._websocket.close(code=WAIT_EXPIRED)
+        except Exception:
+            # The connection may already be gone, which is what was wanted.
+            pass
+
+    async def _keep_waiting(self) -> None:
+        """Close the host's wait alert. Without one, say nothing.
+
+        A late answer is a normal race, not a mistake of the client.
+        """
+        room = self._hosted_room()
+        if room is None or not room.wait.keep_waiting():
+            return
+        self._sync_wait_timer(room)
+        await self._websocket.send_json({"type": "wait_cleared"})
+
+    async def _start_early(self) -> None:
+        """Start the hosted game with the players present, if it may start."""
+        # No await from the checks to the start, so a last join cannot slip in.
+        room = self._hosted_room()
+        if room is None or not room.wait.start_allowed():
+            await send_error(self._websocket, "start_unavailable")
+            return
+        game = room.game
+        if len(game.players) < 2:
+            await send_error(self._websocket, "not_enough_players")
+            return
+        game.max_players = len(game.players)
+        await self._start(game)
+        await self._broadcast_lobby()
+
+    def _hosted_room(self) -> Room | None:
+        """The room of the waiting game this connection hosts, if any."""
+        if not isinstance(self._role, HostRole):
+            return None
+        return self._rooms.room(self._role.game)
 
     async def _join(self, message: dict[str, Any]) -> None:
         if self._role is not None:
@@ -417,7 +529,7 @@ class ClientSession:
         self._rooms.add(game, self, player)
         self._role = PlayerRole(game, player)
         if len(game.players) == game.max_players:
-            await self._start(game)
+            await self._start(game, joiner=self._websocket)
         else:
             await self._websocket.send_json(
                 {"type": "game_joined", "game": game_summary(game)}
@@ -425,8 +537,16 @@ class ClientSession:
             await self._send_roster(game)
         await self._broadcast_lobby()
 
-    async def _start(self, game: Game) -> None:
-        """Start the game this connection has just filled."""
+    async def _start(self, game: Game, joiner: WebSocket | None = None) -> None:
+        """Start a game, full or started early by its host.
+
+        Before `game_started`, the player who filled it, if anyone did, gets
+        `game_joined` and every other player `game_updated`.
+        """
+        room = self._rooms.room(game)
+        if room is not None:
+            # Any open wait alert simply ends, with no message.
+            room.stop_wait_timer()
         names = [player.name for player in game.players]
         game.match = Match(
             names,
@@ -443,16 +563,22 @@ class ClientSession:
         for session, player in self._rooms.seats(game):
             session.start_playing(PlayingRole(game, player, table))
         summary = game_summary(game)
-        joined = (self._websocket, {"type": "game_joined", "game": summary})
-        updated = {"type": "game_updated", "game": summary}
         self._sync_timers(game, table)
         await deliver(
             table.outbox,
             [
-                joined,
-                *((websocket, updated) for websocket in self._others(game)),
-                *self._state_deliveries(game, "game_started"),
-            ],
+                (
+                    session.websocket,
+                    {
+                        "type": "game_joined"
+                        if session.websocket is joiner
+                        else "game_updated",
+                        "game": summary,
+                    },
+                )
+                for session in self._rooms.members(game)
+            ]
+            + self._state_deliveries(game, "game_started"),
         )
 
     def start_playing(self, role: PlayingRole) -> None:

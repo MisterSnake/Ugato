@@ -7,7 +7,7 @@ Lets the players of a full game play it: they take turns marking cells on the bo
 ## Requirements
 
 ### Requirement: Game starts when it fills up
-The system SHALL start a game the moment its player count reaches `maxPlayers`. It SHALL shuffle the players into a random turn order, create an empty board of `boardWidth` x `boardHeight` cells, and send `game_started` with the full game state to every player in the game, after the usual `game_joined` and `game_updated` messages.
+The system SHALL start a game the moment its player count reaches `maxPlayers`, or when its host starts it early as `waiting-timeout` describes, in which case `maxPlayers` SHALL first be set to the number of players. It SHALL shuffle the players into a random turn order, create an empty board of `boardWidth` x `boardHeight` cells, and send `game_started` with the full game state to every player in the game, after the usual `game_joined` and `game_updated` messages.
 
 #### Scenario: Last seat starts the game
 - **GIVEN** "Partida 1" has maxPlayers 2 and 1 player, "Esteban"
@@ -18,6 +18,11 @@ The system SHALL start a game the moment its player count reaches `maxPlayers`. 
 - **GIVEN** "Partida 1" has maxPlayers 3 and 1 player
 - **WHEN** a second player joins
 - **THEN** no `game_started` is sent
+
+#### Scenario: Early start
+- **GIVEN** "Partida 1" has maxPlayers 4, players "Esteban" (host) and "Ana", and a wait alert has been sent to Esteban
+- **WHEN** Esteban sends `start_game`
+- **THEN** Esteban and Ana receive `game_started` with a turn order of exactly those two players, and the game's summary shows maxPlayers 2
 
 ### Requirement: Random turn order
 The turn order SHALL contain every player of the game exactly once, in an order chosen at random by the server when the game starts. The first player in that order SHALL have the first turn. The order SHALL NOT change during the game, except that players who leave are skipped.

@@ -10,6 +10,7 @@ const DISCONNECTED_MESSAGES: Record<
 > = {
   idle: 'You were disconnected for inactivity.',
   removed: 'You were removed from the game for inactivity.',
+  wait_expired: 'Your game was closed because you did not answer.',
   lost: "Can't reach the server.",
 }
 

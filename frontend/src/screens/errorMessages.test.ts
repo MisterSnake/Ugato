@@ -31,6 +31,15 @@ describe('ERROR_MESSAGES during a vote', () => {
   })
 })
 
+describe('ERROR_MESSAGES for an early start', () => {
+  it.each([
+    ['start_unavailable', 'The game cannot be started yet.'],
+    ['not_enough_players', 'At least 2 players are needed.'],
+  ] as const)('explains %s', (code, message) => {
+    expect(ERROR_MESSAGES[code]).toBe(message)
+  })
+})
+
 describe('ERROR_MESSAGES for the player limit', () => {
   it('names the allowed range', () => {
     expect(ERROR_MESSAGES.invalid_max_players).toBe(

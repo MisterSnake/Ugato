@@ -10,6 +10,7 @@ import type {
   ServerMessage,
   TurnTimedOut,
   VoteFailed,
+  WaitAlert,
 } from './types'
 
 /** The part of the browser WebSocket this client uses. */
@@ -39,6 +40,9 @@ export interface GameSocketEvents {
   inactivity_cleared: undefined
   removed_for_inactivity: undefined
   player_removed: PlayerRemoved
+  wait_alert: WaitAlert
+  wait_cleared: undefined
+  wait_expired: undefined
   games_list: GameSummary[]
   error: ServerError
   close: { intentional: boolean }
@@ -59,6 +63,8 @@ export interface GameSocket {
   proposeEnd(): void
   voteEnd(end: boolean): void
   stillHere(): void
+  keepWaiting(): void
+  startGame(): void
   close(): void
   on<E extends keyof GameSocketEvents>(
     event: E,
@@ -87,6 +93,9 @@ export function createGameSocket(
     inactivity_cleared: [],
     removed_for_inactivity: [],
     player_removed: [],
+    wait_alert: [],
+    wait_cleared: [],
+    wait_expired: [],
     games_list: [],
     error: [],
     close: [],
@@ -142,12 +151,16 @@ export function createGameSocket(
       emit('turn_timed_out', timedOut)
     } else if (message.type === 'inactivity_alert') {
       emit('inactivity_alert', { seconds: message.seconds })
+    } else if (message.type === 'wait_alert') {
+      emit('wait_alert', { seconds: message.seconds })
     } else if (message.type === 'player_removed') {
       emit('player_removed', { player: message.player })
     } else if (
       message.type === 'game_closed' ||
       message.type === 'inactivity_cleared' ||
-      message.type === 'removed_for_inactivity'
+      message.type === 'removed_for_inactivity' ||
+      message.type === 'wait_cleared' ||
+      message.type === 'wait_expired'
     ) {
       emit(message.type, undefined)
     } else if (message.type === 'games_list') {
@@ -193,6 +206,12 @@ export function createGameSocket(
     },
     stillHere() {
       send({ type: 'still_here' })
+    },
+    keepWaiting() {
+      send({ type: 'keep_waiting' })
+    },
+    startGame() {
+      send({ type: 'start_game' })
     },
     close,
     on(event, handler) {

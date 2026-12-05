@@ -51,11 +51,15 @@ In development the page connects through the Vite proxy, and the browser sends
 Messages are JSON objects sent as text frames. A connection can be in at most
 one game at a time, either as its host (the creator) or as a joined player.
 
-A game is `waiting` until its last seat is taken, and then `playing`.
+A game is `waiting` until its last seat is taken, or until its host starts it
+early (see [Waiting timeout](#waiting-timeout)), and then `playing`.
 
 **Before the start**, a game lives only while its host's connection is open:
 cancelling or disconnecting (refresh, tab close, network loss) removes it, frees
-its name and sends `game_closed` to every joined player. A joined player leaves
+its name and sends `game_closed` to every joined player. So does a wait alert
+that the host leaves unanswered, after which the server also closes the host's
+connection; the host can instead start the game early with the players present.
+See [Waiting timeout](#waiting-timeout). A joined player leaves
 with `leave_game` or by disconnecting, which frees their name and color in that
 game. `cancel_game`, `leave_game` and `game_closed` all leave the connection
 open, so the same connection can then create or join another game. Whenever a
@@ -78,12 +82,42 @@ fresh list. When the connection that acted is subscribed, its confirmation
 (`game_created`, `game_cancelled`, `game_joined` or `game_left`) arrives before
 the updated list.
 
+### Waiting timeout
+
+Every game that has not started has a wait counter of 5 minutes, kept by the
+server and never sent to anyone.
+
+- **Running**: the counter starts when the game is created and runs while no
+  wait alert is open. Players joining or leaving do not change it. It stops for
+  good when the game starts or is removed.
+- **Alert**: when it reaches 0, the host alone gets `wait_alert`. The joined
+  players get nothing. The alert lasts 60 seconds.
+- **Keep waiting**: `keep_waiting` closes the open alert, restarts the counter
+  at 5 minutes and gets `wait_cleared`. Without an open alert, or from a joined
+  player, it gets no reply.
+- **Start early**: once at least one wait alert was sent for the game, the host
+  may send `start_game` while it has 2 or more players, alert open or not. The
+  game's `maxPlayers` becomes the number of players and it starts as described
+  in [Playing a game](#playing-a-game). Any open alert closes.
+- **Cancel**: `cancel_game` during the alert cancels the game as usual. The
+  connection stays open.
+- **Filling up**: if the last seat is taken during the alert, the game starts as
+  usual and the alert closes with no message.
+- **Grace window**: an answer (`keep_waiting`, `start_game` or `cancel_game`)
+  that arrives within 500 ms after the alert ends is accepted.
+- **Unanswered**: the server removes the game as a cancel does (its name is
+  freed, every joined player gets `game_closed` and the lobby is updated), then
+  sends `wait_expired` to the host and closes the host's connection with close
+  code 4001.
+
 ### Playing a game
 
 - **Start**: when the last seat is taken, the server shuffles the players into a
   turn order and sends `game_started` to all of them. Messages go out in this
   order: `game_joined` to the joiner, `game_updated` to the others,
-  `game_started` to everyone, and then the new `games_list`.
+  `game_started` to everyone, and then the new `games_list`. An early start by
+  the host (see [Waiting timeout](#waiting-timeout)) first sets `maxPlayers` to
+  the number of players and sends `game_updated` to everyone instead.
 - **Turns**: the current player marks an empty cell with `mark_cell`. Every
   accepted `mark_cell` or `choose_u` sends `game_state` to every player still in
   the game.
@@ -205,6 +239,8 @@ counter of 60 seconds, kept by the server and never sent to anyone.
 | `propose_end` | none. Opens a vote to end the game. |
 | `vote_end` | `end`: boolean, `true` to end the game, `false` to keep playing |
 | `still_here` | none. Answers an open inactivity alert. See [Inactivity](#inactivity). |
+| `keep_waiting` | none. Answers an open wait alert. See [Waiting timeout](#waiting-timeout). |
+| `start_game` | none. Starts the hosted waiting game early with the players present. See [Waiting timeout](#waiting-timeout). |
 
 Field rules:
 
@@ -225,7 +261,7 @@ Field rules:
 | `game_joined` | `game`: same fields as in `game_created`. `players` is in join order, host first. |
 | `game_left` | none. Also sent when the connection had not joined a game. |
 | `game_updated` | `game`: same fields as in `game_created`, after a player joined or left |
-| `game_closed` | none. The host cancelled or disconnected before the start; this connection is no longer in a game. |
+| `game_closed` | none. The host cancelled or disconnected before the start, or left a wait alert unanswered; this connection is no longer in a game. |
 | `games_list` | `games`: list of games, each with the same fields as `game` in `game_created`. Waiting games come first, then games in progress; each group is newest first. |
 | `game_started` | `state`: see [Game state](#game-state) |
 | `game_state` | `state`: see [Game state](#game-state). Sent after a move, a proposal or a vote, after a vote failed, after a player left or was expelled and after a clock ran out. |
@@ -234,6 +270,9 @@ Field rules:
 | `inactivity_alert` | `seconds`: how long the alert waits for `still_here` (20). Sent only to the idle player. |
 | `inactivity_cleared` | none. The alert was answered in time. |
 | `removed_for_inactivity` | none. This player was expelled for inactivity; the server then closes the connection with code 4000. |
+| `wait_alert` | `seconds`: how long the alert waits for an answer (60). Sent only to the host of a waiting game. |
+| `wait_cleared` | none. The wait alert was answered with `keep_waiting` in time. |
+| `wait_expired` | none. The wait alert went unanswered and the game was removed; the server then closes the connection with code 4001. |
 | `player_removed` | `player`: who was expelled for inactivity. A `game_state` follows, or only `game_over`. |
 | `game_over` | `winners` (names; several make a draw), `scores` (`{name: points}`, every player), `reason` (`board_full`, `last_player` or `vote`), `board` (the final one, as in the game state). This connection is no longer in a game. |
 | `error` | `code`, plus `field` for input errors |
@@ -288,6 +327,8 @@ request. `already_in_game` is always checked first.
   `choice_pending`, then `no_proposals_left`.
 - `vote_end`: `game_not_started`, `no_vote_pending`, `proposer_cannot_vote`,
   `already_voted`, then `invalid_vote`.
+- `start_game`: `start_unavailable`, then `not_enough_players`. A rejected
+  `start_game` leaves the game and any open alert unchanged.
 
 | `code` | `field` | Meaning |
 |---|---|---|
@@ -316,5 +357,7 @@ request. `already_in_game` is always checked first.
 | `proposer_cannot_vote` | none | The proposer already counts as voting to end |
 | `already_voted` | none | This player has already voted, and votes cannot change |
 | `invalid_vote` | none | `end` is missing or not a boolean |
+| `start_unavailable` | none | This connection hosts no waiting game, or no wait alert was sent for it yet |
+| `not_enough_players` | none | The game has fewer than 2 players |
 | `already_in_game` | none | This connection is already in a game, as host or player |
 | `invalid_message` | none | Binary frame, malformed JSON or unknown `type` |
