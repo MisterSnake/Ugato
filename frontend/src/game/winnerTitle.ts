@@ -5,6 +5,7 @@ const DETAILS: Record<GameOver['reason'], string | undefined> = {
   board_full: undefined,
   last_player: 'Everyone else left.',
   vote: 'The players voted to end the game.',
+  abandoned: 'Everyone else left before the game started.',
 }
 
 export function winnerTitle(
@@ -17,6 +18,7 @@ export function winnerTitle(
 }
 
 function titleFor(winners: string[], me: string): string {
+  if (winners.length === 0) return 'No winner'
   if (winners.length > 1) {
     const last = winners[winners.length - 1]
     return `Draw between ${winners.slice(0, -1).join(', ')} and ${last}`

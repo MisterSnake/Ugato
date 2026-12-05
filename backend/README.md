@@ -117,7 +117,9 @@ server and never sent to anyone.
   order: `game_joined` to the joiner, `game_updated` to the others,
   `game_started` to everyone, and then the new `games_list`. An early start by
   the host (see [Waiting timeout](#waiting-timeout)) first sets `maxPlayers` to
-  the number of players and sends `game_updated` to everyone instead.
+  the number of players and sends `game_updated` to everyone instead. Every
+  game then begins with a [preparation](#preparation): nobody can move until
+  play begins.
 - **Turns**: the current player marks an empty cell with `mark_cell`. Every
   accepted `mark_cell` or `choose_u` sends `game_state` to every player still in
   the game.
@@ -125,7 +127,8 @@ server and never sent to anyone.
   opening to any of four sides; the notch is ignored. A mark that completes one U
   scores it and disables its cells. A mark that completes several keeps the turn,
   in the `choose` phase, until the player picks one with `choose_u`.
-- **Leaving**: `leave_game`, a disconnect or an expulsion for inactivity (see
+- **Leaving**: `leave_game` (rejected during the [preparation](#preparation)), a
+  disconnect or an expulsion for inactivity (see
   [Inactivity](#inactivity)) removes the player from the turn order. Their cells and score stay, but they cannot win. If they had the turn it
   passes, and a pending choice scores nothing. The others get `game_state`, or
   just `game_over` if only one of them is left. During a vote, see
@@ -133,8 +136,34 @@ server and never sent to anyone.
 - **End**: when no cell is empty after a turn (`board_full`), the remaining
   players with the highest score win; the `game_state` of that last move arrives
   first. When one player is left (`last_player`), they win. When a vote to end
-  passes (`vote`), the remaining players with the highest score win. The server
-  sends `game_over`, removes the game, and frees its name and its connections.
+  passes (`vote`), the remaining players with the highest score win. When only
+  one player is left during the preparation (`abandoned`), nobody wins. The
+  server sends `game_over`, removes the game, and frees its name and its
+  connections.
+
+### Preparation
+
+Every started game, full or started early, begins with a preparation of 30
+seconds, counted by the server from `game_started`. The board and the turn order
+are shown, but nobody plays yet.
+
+- **State**: `game_started` and every `game_state` carry `preparation` while it
+  lasts, and `null` once play has begun. See [Game state](#game-state).
+- **Ready**: each player still in the game can send `player_ready` once. It
+  cannot be undone. Every accepted one sends `game_state` to everyone. A repeat,
+  one after play began or one outside a started game gets no reply.
+- **Play begins** when the 30 seconds run out, or as soon as every player still
+  in the game is ready, whichever comes first. Everyone gets `game_state` with
+  `preparation` `null`, and the first player's clock and inactivity counter
+  start then.
+- **Blocked**: `mark_cell`, `choose_u`, `propose_end` and `leave_game` are
+  rejected with `game_preparing`, and the player stays in the game.
+- **Disconnects**: a player whose connection closes leaves as in the rest of the
+  game, and the countdown goes on without restarting. The others get
+  `game_state` with the new `ready` and `total`, or with `preparation` `null` if
+  everyone left is ready. If only one player is left, they get `game_over` with
+  reason `abandoned`, empty `winners` and every score at 0, and the game is
+  removed.
 
 ### Turn timer
 
@@ -152,8 +181,9 @@ With `none`, nothing below applies: nobody can run out of time. In a timed game
 every player has their own clock, and the server alone decides the time.
 
 - **Running**: all clocks start at the mode's starting time, and the first
-  player's runs. A clock runs only on its player's turn, in the `mark` phase,
-  with no vote open.
+  player's runs once play begins, after the [preparation](#preparation). A clock
+  runs only on its player's turn, in the `mark` phase,
+  with no vote open and no preparation.
 - **Increment**: a turn that ends with a move (a mark that completes at most one
   U, or a choice) adds the increment to what is left. There is no upper limit.
 - **Running out**: the turn is lost with no mark and no increment, the player's
@@ -178,7 +208,8 @@ Every player of a started game, whatever its timer mode, has an inactivity
 counter of 60 seconds, kept by the server and never sent to anyone.
 
 - **Running**: the counter runs only on its player's turn, in the `mark` or
-  `choose` phase, with no vote open and no alert open for that player. At every
+  `choose` phase, with no vote open, no [preparation](#preparation) and no alert
+  open for that player, so the first one starts when play begins. At every
   other moment it keeps its value.
 - **Reset**: a turn that ends with a move of the player's own (a mark that
   completes at most one U, or a `choose_u`) puts it back to 60 seconds. A turn
@@ -233,12 +264,13 @@ counter of 60 seconds, kept by the server and never sent to anyone.
 | `create_game` | `username`, `color`, `gameName`, `maxPlayers` (optional, default 2), `boardWidth`, `boardHeight`, `timer` (optional, default `none`) |
 | `cancel_game` | none. Only a host's game that has not started is cancelled. |
 | `join_game` | `gameName` (matched ignoring case and surrounding whitespace), `username`, `color` |
-| `leave_game` | none. Before the start only a joined player leaves; a host uses `cancel_game`. After the start any player leaves, host included. |
+| `leave_game` | none. Before the start only a joined player leaves; a host uses `cancel_game`. After the start any player leaves, host included, except during the [preparation](#preparation), when it gets `game_preparing`. |
 | `mark_cell` | `row` (0 to `boardHeight` - 1), `col` (0 to `boardWidth` - 1) |
 | `choose_u` | `index` in the `candidates` of the last state |
 | `propose_end` | none. Opens a vote to end the game. |
 | `vote_end` | `end`: boolean, `true` to end the game, `false` to keep playing |
 | `still_here` | none. Answers an open inactivity alert. See [Inactivity](#inactivity). |
+| `player_ready` | none. Declares this player ready during the preparation. See [Preparation](#preparation). |
 | `keep_waiting` | none. Answers an open wait alert. See [Waiting timeout](#waiting-timeout). |
 | `start_game` | none. Starts the hosted waiting game early with the players present. See [Waiting timeout](#waiting-timeout). |
 
@@ -264,7 +296,7 @@ Field rules:
 | `game_closed` | none. The host cancelled or disconnected before the start, or left a wait alert unanswered; this connection is no longer in a game. |
 | `games_list` | `games`: list of games, each with the same fields as `game` in `game_created`. Waiting games come first, then games in progress; each group is newest first. |
 | `game_started` | `state`: see [Game state](#game-state) |
-| `game_state` | `state`: see [Game state](#game-state). Sent after a move, a proposal or a vote, after a vote failed, after a player left or was expelled and after a clock ran out. |
+| `game_state` | `state`: see [Game state](#game-state). Sent after a move, a proposal or a vote, after a vote failed, after a player left or was expelled, after a clock ran out, after a player got ready and when play begins. |
 | `vote_failed` | `proposer`, `endVotes`, `continueVotes`. A vote to end failed; a `game_state` follows. |
 | `turn_timed_out` | `player`: who ran out of time and lost the turn. A `game_state` follows. |
 | `inactivity_alert` | `seconds`: how long the alert waits for `still_here` (20). Sent only to the idle player. |
@@ -274,7 +306,7 @@ Field rules:
 | `wait_cleared` | none. The wait alert was answered with `keep_waiting` in time. |
 | `wait_expired` | none. The wait alert went unanswered and the game was removed; the server then closes the connection with code 4001. |
 | `player_removed` | `player`: who was expelled for inactivity. A `game_state` follows, or only `game_over`. |
-| `game_over` | `winners` (names; several make a draw), `scores` (`{name: points}`, every player), `reason` (`board_full`, `last_player` or `vote`), `board` (the final one, as in the game state). This connection is no longer in a game. |
+| `game_over` | `winners` (names; several make a draw), `scores` (`{name: points}`, every player), `reason` (`board_full`, `last_player`, `vote` or `abandoned`; `winners` is empty for `abandoned`), `board` (the final one, as in the game state). This connection is no longer in a game. |
 | `error` | `code`, plus `field` for input errors |
 
 ### Game state
@@ -298,6 +330,7 @@ lists everyone.
 | `timer` | the timer mode: `none`, `slow`, `normal` or `fast` |
 | `clocks` | `{name: milliseconds}`, every player: the time left on each clock when the message is sent, as integers. `null` for `none`. See [Turn timer](#turn-timer). |
 | `chooseMsLeft` | the milliseconds left on the choose clock when the message is sent, or `null` when it is not running |
+| `preparation` | the [preparation](#preparation) while it lasts, or `null` once play has begun: see below |
 
 The `vote` object differs per recipient only in `yourVote`:
 
@@ -309,6 +342,16 @@ The `vote` object differs per recipient only in `yourVote`:
 | `secondsLeft` | whole seconds left, rounded up |
 | `yourVote` | `end`, `continue` or `null` if this player has not voted |
 
+The `preparation` object differs per recipient only in `youReady`. It never says
+which other players are ready.
+
+| Field | Value |
+|---|---|
+| `secondsLeft` | whole seconds left, rounded up |
+| `ready` | how many players still in the game are ready |
+| `total` | how many players are still in the game |
+| `youReady` | whether this player is ready |
+
 ### Error codes
 
 The socket stays open after every error, and only one error is reported per
@@ -319,12 +362,13 @@ request. `already_in_game` is always checked first.
 - `join_game`: `invalid_username`, `invalid_color`, `game_not_found`,
   `game_in_progress`, `game_full`, `username_taken`, then `color_taken`. A
   missing or non-text `gameName` is reported as `game_not_found`.
-- `mark_cell`: `game_not_started`, `not_your_turn`, `vote_pending`,
-  `choice_pending`, `cell_out_of_bounds`, then `cell_taken`.
-- `choose_u`: `game_not_started`, `not_your_turn`, `vote_pending`,
-  `no_choice_pending`, then `invalid_choice`.
-- `propose_end`: `game_not_started`, `not_your_turn`, `vote_pending`,
-  `choice_pending`, then `no_proposals_left`.
+- `mark_cell`: `game_not_started`, `game_preparing`, `not_your_turn`,
+  `vote_pending`, `choice_pending`, `cell_out_of_bounds`, then `cell_taken`.
+- `choose_u`: `game_not_started`, `game_preparing`, `not_your_turn`,
+  `vote_pending`, `no_choice_pending`, then `invalid_choice`.
+- `propose_end`: `game_not_started`, `game_preparing`, `not_your_turn`,
+  `vote_pending`, `choice_pending`, then `no_proposals_left`.
+- `leave_game`: `game_preparing`, only in a started game during its preparation.
 - `vote_end`: `game_not_started`, `no_vote_pending`, `proposer_cannot_vote`,
   `already_voted`, then `invalid_vote`.
 - `start_game`: `start_unavailable`, then `not_enough_players`. A rejected
@@ -345,6 +389,7 @@ request. `already_in_game` is always checked first.
 | `username_taken` | `username` | A player in that game uses this name, ignoring case |
 | `color_taken` | `color` | A player in that game uses this color |
 | `game_not_started` | none | This connection is not in a started game |
+| `game_preparing` | none | The game is in its preparation and play has not begun |
 | `not_your_turn` | none | Another player has the turn |
 | `choice_pending` | none | A U must be chosen before anything is marked |
 | `cell_out_of_bounds` | none | `row` or `col` is missing, not an integer or outside the board |

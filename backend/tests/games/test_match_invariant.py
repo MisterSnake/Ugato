@@ -2,6 +2,7 @@ from random import Random
 
 from app.games.board import find_u_candidates
 from app.games.match import Match, Phase
+from tests.games.matches import begin_play
 
 PLAYERS = ["R", "B", "G"]
 
@@ -58,7 +59,7 @@ def test_no_u_is_ever_left_unscored() -> None:
     for _ in range(200):
         # Small boards with few players make many Us.
         players = PLAYERS[: rng.randint(2, 3)]
-        match = Match(players, width=8, height=8, rng=rng)
+        match = begin_play(Match(players, width=8, height=8, rng=rng))
         while match.result is None:
             player = match.current_player
             if match.proposals_left[player] and rng.random() < 0.1:

@@ -506,6 +506,7 @@ function App({ createSocket = createGameSocket }: AppProps) {
             onChoose={(index) => socketRef.current?.chooseU(index)}
             onPropose={() => socketRef.current?.proposeEnd()}
             onVote={(end) => socketRef.current?.voteEnd(end)}
+            onReady={() => socketRef.current?.ready()}
             onLeave={() => leaveGame('player')}
           />
         )

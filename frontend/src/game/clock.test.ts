@@ -62,6 +62,14 @@ describe('isClockRunning', () => {
     ['a choice', { ...timed, phase: 'choose' }, 'Ana'],
     ['an open vote', { ...timed, vote }, 'Ana'],
     ['an untimed game', { timer: 'none' }, 'Ana'],
+    [
+      'the preparation',
+      {
+        ...timed,
+        preparation: { secondsLeft: 30, ready: 0, total: 2, youReady: false },
+      },
+      'Ana',
+    ],
   ])('does not run for %s', (_, state, player) => {
     expect(isClockRunning(makeState(state), player)).toBe(false)
   })

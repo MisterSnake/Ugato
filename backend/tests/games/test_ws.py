@@ -9,7 +9,12 @@ from starlette.testclient import WebSocketTestSession
 
 from app.games.board import Cell
 from app.games.lobby import LobbyHub, get_lobby_hub
-from app.games.match import get_random, get_timer_modes, get_vote_seconds
+from app.games.match import (
+    get_preparation_seconds,
+    get_random,
+    get_timer_modes,
+    get_vote_seconds,
+)
 from app.games.models import Color, Game, Player, TimerMode
 from app.games.registry import GameRegistry, get_registry
 from app.games.rooms import GameRooms, get_game_rooms
@@ -882,6 +887,12 @@ def empty_state(*order: str) -> dict[str, Any]:
         "timer": "none",
         "clocks": None,
         "chooseMsLeft": None,
+        "preparation": {
+            "secondsLeft": 30,
+            "ready": 0,
+            "total": len(order),
+            "youReady": False,
+        },
     }
 
 
@@ -908,6 +919,186 @@ def test_taking_the_last_seat_starts_the_game(client: TestClient) -> None:
         assert host_messages[1] == started
         (listed,) = pending_messages(watcher)
         assert [game["status"] for game in listed["games"]] == ["playing"]
+
+
+def test_play_begins_for_everyone_when_the_preparation_runs_out(
+    client: TestClient,
+) -> None:
+    app.dependency_overrides[get_preparation_seconds] = lambda: 0.05
+    with (
+        client.websocket_connect("/api/ws") as host,
+        client.websocket_connect("/api/ws") as ana,
+    ):
+        request(host, create_message())
+        ana.send_json(join_message())
+        assert types_of(receive_types(ana, 2)) == ["game_joined", "game_started"]
+        assert types_of(receive_types(host, 2)) == ["game_updated", "game_started"]
+
+        for socket in (ana, host):
+            (began,) = receive_types(socket, 1)
+            assert began["type"] == "game_state"
+            assert began["state"]["preparation"] is None
+            assert began["state"]["currentPlayer"] == "Ana"
+
+        make_move(ana, [host], mark(0, 0))
+
+
+READY = {"type": "player_ready"}
+
+
+def test_a_ready_player_is_counted_for_everyone(client: TestClient) -> None:
+    with (
+        client.websocket_connect("/api/ws") as host,
+        client.websocket_connect("/api/ws") as ana,
+        client.websocket_connect("/api/ws") as luis,
+    ):
+        start_trio(host, ana, luis, begin=False)
+
+        ana.send_json(READY)
+
+        for socket, you_ready in ((ana, True), (host, False), (luis, False)):
+            assert only_state(socket)["preparation"] == {
+                "secondsLeft": 30,
+                "ready": 1,
+                "total": 3,
+                "youReady": you_ready,
+            }
+        assert request(ana, READY) == []
+        assert pending_messages(host) == []
+
+
+def test_the_last_ready_player_begins_play(client: TestClient) -> None:
+    with (
+        client.websocket_connect("/api/ws") as host,
+        client.websocket_connect("/api/ws") as ana,
+    ):
+        start_duel(host, ana, begin=False)
+        make_move(host, [ana], READY)
+
+        ana.send_json(READY)
+
+        for socket in (ana, host):
+            state = only_state(socket)
+            assert state["preparation"] is None
+            assert state["currentPlayer"] == "Ana"
+        make_move(ana, [host], mark(0, 0))
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        {"type": "mark_cell", "row": 0, "col": 0},
+        {"type": "choose_u", "index": 0},
+        {"type": "propose_end"},
+        {"type": "leave_game"},
+    ],
+    ids=["mark", "choose", "propose", "leave"],
+)
+@pytest.mark.parametrize("sender", ["ana", "host"])
+def test_actions_are_rejected_during_the_preparation(
+    client: TestClient, registry: GameRegistry, message: dict[str, Any], sender: str
+) -> None:
+    with (
+        client.websocket_connect("/api/ws") as host,
+        client.websocket_connect("/api/ws") as ana,
+    ):
+        start_duel(host, ana, begin=False)
+        sockets = {"ana": ana, "host": host}
+        other = host if sender == "ana" else ana
+
+        assert request(sockets[sender], message) == [
+            {"type": "error", "code": "game_preparing"}
+        ]
+
+        assert pending_messages(other) == []
+        (game,) = registry.list()
+        assert game.match.left == set()
+        make_move(sockets[sender], [other], READY)
+
+
+def test_a_disconnect_during_the_preparation_updates_the_count(
+    client: TestClient,
+) -> None:
+    with (
+        client.websocket_connect("/api/ws") as host,
+        client.websocket_connect("/api/ws") as ana,
+        client.websocket_connect("/api/ws") as luis,
+    ):
+        start_trio(host, ana, luis, begin=False)
+        make_move(ana, [host, luis], READY)
+
+        disconnect(luis)
+
+        for socket, you_ready in ((host, False), (ana, True)):
+            state = only_state(socket)
+            assert state["leftPlayers"] == ["Luis"]
+            assert state["preparation"] == {
+                "secondsLeft": 30,
+                "ready": 1,
+                "total": 2,
+                "youReady": you_ready,
+            }
+
+
+def test_the_only_player_not_ready_disconnecting_begins_play(
+    client: TestClient,
+) -> None:
+    with (
+        client.websocket_connect("/api/ws") as host,
+        client.websocket_connect("/api/ws") as ana,
+        client.websocket_connect("/api/ws") as luis,
+    ):
+        start_trio(host, ana, luis, begin=False)
+        make_move(ana, [host, luis], READY)
+        make_move(host, [ana, luis], READY)
+
+        disconnect(luis)
+
+        for socket in (host, ana):
+            state = only_state(socket)
+            assert state["leftPlayers"] == ["Luis"]
+            assert state["preparation"] is None
+        make_move(ana, [host], mark(0, 0))
+
+
+def test_a_duel_left_during_the_preparation_is_abandoned(
+    client: TestClient, registry: GameRegistry
+) -> None:
+    with (
+        client.websocket_connect("/api/ws") as host,
+        client.websocket_connect("/api/ws") as watcher,
+        client.websocket_connect("/api/ws") as ana,
+    ):
+        start_duel(host, ana, begin=False)
+        subscribe(watcher)
+
+        disconnect(ana)
+
+        (over,) = pending_messages(host)
+        assert over["type"] == "game_over"
+        assert (over["reason"], over["winners"]) == ("abandoned", [])
+        assert over["scores"] == {"Ana": 0, "Esteban": 0}
+        assert registry.list() == []
+        assert pending_messages(watcher) == [listing()]
+        assert types_of(request(host, create_message())) == ["game_created"]
+
+
+def test_ready_during_play_gets_no_reply(client: TestClient) -> None:
+    with (
+        client.websocket_connect("/api/ws") as host,
+        client.websocket_connect("/api/ws") as ana,
+    ):
+        start_duel(host, ana)
+
+        assert request(ana, READY) == []
+        assert pending_messages(host) == []
+
+
+def test_ready_outside_a_started_game_gets_no_reply(client: TestClient) -> None:
+    with client.websocket_connect("/api/ws") as host:
+        assert request(host, READY) == []
+        request(host, create_message())
+        assert request(host, READY) == []
 
 
 def test_a_game_with_room_does_not_start(client: TestClient) -> None:
@@ -986,13 +1177,35 @@ def mark(row: object, col: object) -> dict[str, Any]:
     return {"type": "mark_cell", "row": row, "col": col}
 
 
+def begin_play(*sockets: WebSocketTestSession) -> None:
+    """Get every player of a game in preparation ready, so play begins at once.
+
+    Each `player_ready` sends a state to every player. Nothing is read with a
+    probe: a timeout could arrive before its reply.
+    """
+    for socket in sockets:
+        socket.send_json({"type": "player_ready"})
+    for socket in sockets:
+        states = [socket.receive_json() for _ in sockets]
+        assert [message["type"] for message in states] == ["game_state"] * len(sockets)
+        assert states[-1]["state"]["preparation"] is None
+
+
 def start_duel(
-    host: WebSocketTestSession, ana: WebSocketTestSession, **settings: Any
+    host: WebSocketTestSession,
+    ana: WebSocketTestSession,
+    begin: bool = True,
+    **settings: Any,
 ) -> None:
-    """Start a two-player game, where "Ana" moves first, and read its messages."""
+    """Start a two-player game, where "Ana" moves first, and read its messages.
+
+    Unless told not to, it skips the preparation.
+    """
     request(host, create_message(**settings))
     request(ana, join_message())
     pending_messages(host)
+    if begin:
+        begin_play(host, ana)
 
 
 def only_state(socket: WebSocketTestSession) -> dict[str, Any]:
@@ -1144,9 +1357,15 @@ class StallingSocket(RecordingSocket):
         super().__init__()
         self.stalled = asyncio.Event()
         self.release = asyncio.Event()
+        # Nothing is held back until the test arms it.
+        self.armed = True
 
     async def send_json(self, message: Any) -> None:
-        if message["type"] == self.held_type and not self.stalled.is_set():
+        if (
+            self.armed
+            and message["type"] == self.held_type
+            and not self.stalled.is_set()
+        ):
             self.stalled.set()
             await self.release.wait()
         await super().send_json(message)
@@ -1164,6 +1383,7 @@ def test_a_slow_connection_does_not_reorder_the_states_of_the_others() -> None:
     async def scenario() -> list[str]:
         registry, hub, rooms = GameRegistry(), LobbyHub(), GameRooms()
         slow, last = StallingSocket(), RecordingSocket()
+        slow.armed = False
         # "Ana" is served between the host and "Luis", who is served last.
         host, ana, luis = (
             ClientSession(socket, registry, hub, rooms, TURN_ORDER)
@@ -1172,6 +1392,10 @@ def test_a_slow_connection_does_not_reorder_the_states_of_the_others() -> None:
         await host.handle(create_message(maxPlayers=3))
         await ana.handle(join_message())
         await luis.handle(join_message(username="Luis", color="green"))
+        for session in (host, ana, luis):
+            await session.handle(READY)
+        last.sent.clear()
+        slow.armed = True
 
         # The turn order is Ana, Esteban, Luis.
         first = asyncio.create_task(ana.handle(mark(0, 0)))
@@ -1249,13 +1473,19 @@ def start_trio(
     host: WebSocketTestSession,
     ana: WebSocketTestSession,
     luis: WebSocketTestSession,
+    begin: bool = True,
 ) -> None:
-    """Start a three-player game. The turn order is Ana, Esteban, Luis."""
+    """Start a three-player game. The turn order is Ana, Esteban, Luis.
+
+    Unless told not to, it skips the preparation.
+    """
     request(host, create_message(maxPlayers=3))
     request(ana, join_message())
     request(luis, join_message(**LUIS_JOINS))
     for socket in (host, ana):
         pending_messages(socket)
+    if begin:
+        begin_play(host, ana, luis)
 
 
 def test_leaving_during_play_updates_the_others_and_the_lobby(
@@ -1726,6 +1956,7 @@ def test_a_leaving_voter_can_make_the_vote_pass_over_the_socket(
         request(pia, join_message(username="Pia", color="yellow"))
         for socket in (host, ana, luis):
             pending_messages(socket)
+        begin_play(host, ana, luis, pia)
         make_move(ana, [host, luis, pia], PROPOSE)
         make_move(host, [ana, luis, pia], vote_end(True))
         make_move(luis, [ana, host, pia], vote_end(False))
@@ -1819,12 +2050,16 @@ class Trio:
             for name, socket in self.sockets.items()
         }
 
-    async def start(self) -> None:
+    async def start(self, begin: bool = True) -> None:
+        """Start the game and, unless told not to, skip its preparation."""
         await self.sessions["Esteban"].handle(
             create_message(maxPlayers=3, timer=self.timer)
         )
         await self.sessions["Ana"].handle(join_message())
         await self.sessions["Luis"].handle(join_message(**LUIS_JOINS))
+        if begin:
+            for session in self.sessions.values():
+                await session.handle(READY)
 
     async def send(self, name: str, message: dict[str, Any]) -> None:
         await self.sessions[name].handle(message)
@@ -2003,6 +2238,7 @@ def start_timed(
         joined.append(socket)
     for socket in joined:
         assert socket.receive_json()["type"] == "game_started"
+    begin_play(*joined)
 
 
 def test_a_turn_that_runs_out_of_time_is_announced_to_every_player(

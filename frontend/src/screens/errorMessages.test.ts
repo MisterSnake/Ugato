@@ -47,3 +47,11 @@ describe('ERROR_MESSAGES for the player limit', () => {
     )
   })
 })
+
+describe('ERROR_MESSAGES during the preparation', () => {
+  it('says that play has not begun yet', () => {
+    expect(ERROR_MESSAGES.game_preparing).toBe(
+      'Wait for the game to start.',
+    )
+  })
+})

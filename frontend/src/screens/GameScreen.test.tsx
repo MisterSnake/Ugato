@@ -2,7 +2,14 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Cell, GameState, Player, Position, Vote } from '../game/types'
+import type {
+  Cell,
+  GameState,
+  Player,
+  Position,
+  Preparation,
+  Vote,
+} from '../game/types'
 import { FakeResizeObserver } from '../test/FakeResizeObserver'
 import { emptyBoard, makeState } from '../test/gameState'
 import { GameScreen } from './GameScreen'
@@ -25,6 +32,7 @@ function renderGame(state: Partial<GameState> = {}, me = 'Esteban') {
     onChoose: vi.fn(),
     onPropose: vi.fn(),
     onVote: vi.fn(),
+    onReady: vi.fn(),
   }
   const view = render(<GameScreen {...props} />)
   const update = (next: Partial<GameState>) =>
@@ -771,6 +779,7 @@ describe('GameScreen timeout notice', () => {
         onChoose={vi.fn()}
         onPropose={vi.fn()}
         onVote={vi.fn()}
+        onReady={vi.fn()}
         onLeave={vi.fn()}
       />,
     )
@@ -841,5 +850,157 @@ describe('GameScreen choose clock', () => {
     renderGame({ currentPlayer: 'Esteban', phase: 'choose' }, 'Ana')
 
     expect(turnText().textContent).toBe('Esteban is choosing a U')
+  })
+})
+
+function preparing(overrides: Partial<Preparation> = {}): Partial<GameState> {
+  return {
+    preparation: {
+      secondsLeft: 30,
+      ready: 0,
+      total: 2,
+      youReady: false,
+      ...overrides,
+    },
+  }
+}
+
+const overlay = () => screen.getByRole('region', { name: 'Preparation' })
+
+describe('GameScreen preparation overlay', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('shows the countdown, who plays first and how many are ready', () => {
+    renderGame(preparing())
+
+    expect(overlay()).toHaveTextContent('The game starts in 30')
+    expect(overlay()).toHaveTextContent('Ana plays first')
+    expect(overlay()).toHaveTextContent('0/2 ready')
+    expect(allCells()).toHaveLength(120)
+  })
+
+  it('tells the first player that they play first', () => {
+    renderGame(preparing(), 'Ana')
+
+    expect(overlay()).toHaveTextContent('You play first')
+  })
+
+  it('counts down every second', () => {
+    vi.useFakeTimers()
+    renderGame(preparing())
+
+    act(() => {
+      vi.advanceTimersByTime(3_000)
+    })
+
+    expect(overlay()).toHaveTextContent('The game starts in 27')
+  })
+
+  it('sends ready once and then waits for the others', async () => {
+    const { user, onReady } = renderGame(preparing())
+
+    await user.click(button('I am ready'))
+
+    expect(onReady).toHaveBeenCalledOnce()
+    expect(queryButton('I am ready')).not.toBeInTheDocument()
+    expect(overlay()).toHaveTextContent('Waiting for the others...')
+  })
+
+  it('waits for the others when the state says the user is ready', () => {
+    renderGame(preparing({ youReady: true, ready: 1 }))
+
+    expect(queryButton('I am ready')).not.toBeInTheDocument()
+    expect(overlay()).toHaveTextContent('Waiting for the others...')
+  })
+
+  it('updates the count when another player gets ready', () => {
+    const { update } = renderGame(preparing())
+
+    update(preparing({ ready: 1 }))
+
+    expect(overlay()).toHaveTextContent('1/2 ready')
+    expect(button('I am ready')).toBeInTheDocument()
+  })
+
+  it('closes when play begins and shows the first turn', () => {
+    const { update } = renderGame(preparing(), 'Ana')
+
+    update({})
+
+    expect(
+      screen.queryByRole('region', { name: 'Preparation' }),
+    ).not.toBeInTheDocument()
+    expect(turnBar()).toHaveTextContent('Your turn!')
+  })
+
+  it('is not shown once play has begun', () => {
+    renderGame()
+
+    expect(
+      screen.queryByRole('region', { name: 'Preparation' }),
+    ).not.toBeInTheDocument()
+  })
+})
+
+describe('GameScreen during the preparation', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('disables leaving and proposing', () => {
+    renderGame(preparing(), 'Ana')
+
+    expect(button('Leave game')).toBeDisabled()
+    expect(button('Propose ending (2 left)')).toBeDisabled()
+  })
+
+  it('does not tell the first player it is their turn', () => {
+    renderGame(preparing(), 'Ana')
+
+    expect(turnBar()).not.toHaveTextContent('Your turn!')
+  })
+
+  it('marks nothing on a click', () => {
+    const { onMark } = renderGame(preparing(), 'Ana')
+
+    press(0, 0)
+
+    expect(onMark).not.toHaveBeenCalled()
+  })
+
+  it('selects nothing on a tap', () => {
+    const { onMark } = renderGame(preparing(), 'Ana')
+
+    press(0, 0, 'touch')
+
+    expect(queryButton('Mark')).not.toBeInTheDocument()
+    expect(cellAt(0, 0)).not.toHaveClass('selected')
+    expect(onMark).not.toHaveBeenCalled()
+  })
+
+  it('does not count the clocks down', () => {
+    vi.useFakeTimers()
+    renderGame(
+      {
+        ...preparing(),
+        timer: 'normal',
+        clocks: { Ana: 30_000, Esteban: 30_000 },
+      },
+      'Ana',
+    )
+
+    act(() => {
+      vi.advanceTimersByTime(5_000)
+    })
+
+    const rows = within(
+      screen.getByRole('list', { name: 'Players' }),
+    ).getAllByRole('listitem')
+    expect(rows.map((row) => row.textContent)).toEqual([
+      'Ana 0 0:30',
+      'Esteban 0 0:30',
+    ])
   })
 })

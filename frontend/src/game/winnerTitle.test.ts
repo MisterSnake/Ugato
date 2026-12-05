@@ -23,6 +23,15 @@ describe('winnerTitle', () => {
   })
 })
 
+describe('winnerTitle of an abandoned game', () => {
+  it('names no winner and says everyone else left before the start', () => {
+    expect(winnerTitle({ winners: [], reason: 'abandoned' }, 'Ana')).toEqual({
+      title: 'No winner',
+      detail: 'Everyone else left before the game started.',
+    })
+  })
+})
+
 describe('winnerTitle after a vote', () => {
   it.each([
     [['Esteban'], 'Esteban wins!'],

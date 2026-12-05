@@ -28,6 +28,8 @@ MAX_END_PROPOSALS = 2
 IDLE_SECONDS = 60
 # How long an inactivity alert waits for its answer.
 ALERT_SECONDS = 20
+# How long the players have to get ready before play begins.
+PREPARATION_SECONDS = 30
 
 
 class Phase(StrEnum):
@@ -39,6 +41,8 @@ class EndReason(StrEnum):
     BOARD_FULL = "board_full"
     LAST_PLAYER = "last_player"
     VOTE = "vote"
+    # Everyone else left during the preparation, so nobody wins.
+    ABANDONED = "abandoned"
 
 
 @dataclass(frozen=True)
@@ -121,6 +125,7 @@ class Match:
         timer_modes: Mapping[TimerMode, TimerSettings | None] = TIMER_MODES,
         idle_seconds: float = IDLE_SECONDS,
         alert_seconds: float = ALERT_SECONDS,
+        preparation_seconds: float = PREPARATION_SECONDS,
     ) -> None:
         self.clock = clock
         self.vote_seconds = vote_seconds
@@ -129,6 +134,12 @@ class Match:
         self.board: Board = [[None] * width for _ in range(height)]
         self.turn_order = list(players)
         rng.shuffle(self.turn_order)
+        # When the preparation ends, while it lasts.
+        self._preparation_deadline: float | None = clock() + preparation_seconds
+        # The players who declared themselves ready during the preparation.
+        self.ready_players: set[str] = set()
+        # Changes when the preparation ends, so a stale expiry can be told.
+        self.preparation_epoch = 1
         self.phase = Phase.MARK
         self.candidates: list[Shape] = []
         self.scores = dict.fromkeys(self.turn_order, 0)
@@ -155,7 +166,6 @@ class Match:
         self._choose_deadline: float | None = None
         # Changes with the running deadline, so a stale timeout can be told.
         self.clock_epoch = 0
-        self._start_clock()
         # The inactivity counter of each player, as it was when it last stopped.
         self.idle_left = dict.fromkeys(self.turn_order, idle_seconds)
         # Whose counter runs, and since when, while one runs.
@@ -176,6 +186,60 @@ class Match:
     @property
     def current_player(self) -> str:
         return self.turn_order[self._turn]
+
+    @property
+    def preparing(self) -> bool:
+        return self._preparation_deadline is not None
+
+    def ready(self, player: str) -> bool:
+        """Declare a player ready. False, changing nothing, if it is no news.
+
+        Play begins once every player still in the match is ready.
+        """
+        if not self.preparing or player in self.ready_players:
+            return False
+        self.ready_players.add(player)
+        if self._everyone_ready():
+            self._begin_play()
+        return True
+
+    def _everyone_ready(self) -> bool:
+        return self.ready_players.issuperset(self.remaining_players())
+
+    @_syncs_idle
+    def _begin_play(self) -> None:
+        """End the preparation and start the first player's clock and counter."""
+        self._end_preparation()
+        # The first players may have left during the preparation.
+        while self.current_player in self.left:
+            self._turn = (self._turn + 1) % len(self.turn_order)
+        self._start_clock()
+
+    def _end_preparation(self) -> None:
+        self._preparation_deadline = None
+        self.preparation_epoch += 1
+
+    def preparation_deadline(self) -> tuple[int, float] | None:
+        """The epoch and the seconds left of the preparation, while it lasts."""
+        if not self.preparing:
+            return None
+        return self.preparation_epoch, self.preparation_time_left()
+
+    def expire_preparation(self, epoch: int) -> bool:
+        """Begin play when the preparation runs out. False if it already ended.
+
+        Like `expire_clock`, it does not check the time.
+        """
+        if not self.preparing or epoch != self.preparation_epoch:
+            return False
+        self._begin_play()
+        return True
+
+    def preparation_time_left(self) -> float | None:
+        """The seconds left of the preparation, while it lasts."""
+        if self._preparation_deadline is None:
+            return None
+        return max(0, self._preparation_deadline - self.clock())
 
     def time_left(self, player: str) -> float:
         """The seconds on a player's clock right now. Only for timed matches."""
@@ -199,7 +263,7 @@ class Match:
 
     def _idle_runner(self) -> str | None:
         """The player whose counter should be running now, if any."""
-        if self.result is not None or self.vote is not None:
+        if self.result is not None or self.vote is not None or self.preparing:
             return None
         if self.current_player in self._alert_deadlines:
             return None
@@ -488,7 +552,9 @@ class Match:
         self.left.add(player)
         self._alert_deadlines.pop(player, None)
         remaining = self.remaining_players()
-        if len(remaining) == 1:
+        if self.preparing:
+            self._leave_preparation(player)
+        elif len(remaining) == 1:
             self._stop_clock()
             self.vote = None
             self.result = MatchResult(remaining, EndReason.LAST_PLAYER)
@@ -503,7 +569,19 @@ class Match:
             return self._settle_vote()
         return None
 
+    def _leave_preparation(self, player: str) -> None:
+        """Take a player out before play began. No clock or vote is running."""
+        self.ready_players.discard(player)
+        if len(self.remaining_players()) == 1:
+            self._end_preparation()
+            self.result = MatchResult([], EndReason.ABANDONED)
+        elif self._everyone_ready():
+            self._begin_play()
+
     def _check_turn(self, player: str) -> None:
+        """Reject a move made before play began or out of turn."""
+        if self.preparing:
+            raise _move_error("game_preparing")
         if player != self.current_player:
             raise _move_error("not_your_turn")
 
@@ -527,6 +605,7 @@ def match_state(match: Match, viewer: str) -> dict[str, Any]:
         "timer": match.timer.value,
         "clocks": _clocks_state(match),
         "chooseMsLeft": _milliseconds(match.choose_time_left()),
+        "preparation": _preparation_state(match, viewer),
     }
     if match.phase is Phase.CHOOSE and viewer == match.current_player:
         state["candidates"] = [
@@ -545,6 +624,20 @@ def _vote_state(match: Match, viewer: str) -> dict[str, Any]:
         "total": len(match.remaining_players()),
         "secondsLeft": max(0, math.ceil(vote.deadline - match.clock())),
         "yourVote": None if own is None else "end" if own else "continue",
+    }
+
+
+def _preparation_state(match: Match, viewer: str) -> dict[str, Any] | None:
+    """The preparation, if it lasts. It never says which others are ready."""
+    seconds_left = match.preparation_time_left()
+    if seconds_left is None:
+        return None
+    remaining = match.remaining_players()
+    return {
+        "secondsLeft": math.ceil(seconds_left),
+        "ready": sum(player in match.ready_players for player in remaining),
+        "total": len(remaining),
+        "youReady": viewer in match.ready_players,
     }
 
 
@@ -603,6 +696,10 @@ def get_idle_seconds() -> float:
 
 def get_alert_seconds() -> float:
     return ALERT_SECONDS
+
+
+def get_preparation_seconds() -> float:
+    return PREPARATION_SECONDS
 
 
 def get_timer_modes() -> Mapping[TimerMode, TimerSettings | None]:

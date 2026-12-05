@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeWebSocket } from '../test/FakeWebSocket'
 import { createGameSocket } from './gameSocket'
-import type { CreateGameRequest, GameSummary } from './types'
+import { makeState } from '../test/gameState'
+import type { CreateGameRequest, GameSummary, Preparation } from './types'
 
 const request: CreateGameRequest = {
   username: 'Esteban',
@@ -344,6 +345,33 @@ describe('createGameSocket voting', () => {
     server.simulateMessage({ type: 'player_removed', player: 'Ana' })
 
     expect(handler).toHaveBeenCalledExactlyOnceWith({ player: 'Ana' })
+  })
+
+  it('passes a state with its preparation to its handlers', () => {
+    const { client, server } = connect()
+    const handler = vi.fn()
+    client.on('game_started', handler)
+    const preparation: Preparation = {
+      secondsLeft: 30,
+      ready: 0,
+      total: 2,
+      youReady: false,
+    }
+    const state = makeState({ preparation })
+
+    server.simulateMessage({ type: 'game_started', state })
+
+    expect(handler).toHaveBeenCalledExactlyOnceWith(state)
+  })
+
+  it('sends player_ready, queued until the socket opens', () => {
+    const { client, server } = connect()
+
+    client.ready()
+    expect(server.sent).toEqual([])
+    server.simulateOpen()
+
+    expect(server.sent).toEqual([{ type: 'player_ready' }])
   })
 
   it('sends still_here, queued until the socket opens', () => {
