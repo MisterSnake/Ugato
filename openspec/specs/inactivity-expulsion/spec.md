@@ -15,7 +15,7 @@ Every player of a started game SHALL have an inactivity counter, kept by the ser
 - **THEN** both Ana's and Esteban's inactivity counters are at 60 seconds
 
 ### Requirement: Counter runs only on the player's own unplayed turn
-A player's counter SHALL run only while it is their turn, in the `mark` or `choose` phase, with no vote open and no inactivity alert open for them. At every other moment it SHALL keep its value.
+A player's counter SHALL run only while it is their turn, in the `mark` or `choose` phase, with no vote open, no preparation (as `game-preparation` describes) and no inactivity alert open for them. At every other moment it SHALL keep its value.
 
 #### Scenario: Counter runs on the player's turn
 - **GIVEN** a game with timer `none` and it is Ana's turn with her counter at 60 seconds
@@ -36,6 +36,11 @@ A player's counter SHALL run only while it is their turn, in the `mark` or `choo
 - **GIVEN** Esteban opened a vote on his turn and Ana's counter is at 30 seconds
 - **WHEN** Ana votes to keep playing
 - **THEN** Ana's counter is still at 30 seconds
+
+#### Scenario: Counter still during preparation
+- **GIVEN** a game with timer `none`, Ana first in the turn order, has just started
+- **WHEN** the 30 seconds of preparation pass without Ana getting ready
+- **THEN** Ana's counter is at 60 seconds when play begins, and she has received no inactivity alert
 
 ### Requirement: A move resets the counter
 When a player's turn ends with a move of their own, a mark that completes no U or exactly one U, or a `choose_u` they sent, their counter SHALL be reset to 60 seconds. This SHALL hold even if an alert was shown to them during that turn.

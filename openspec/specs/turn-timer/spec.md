@@ -28,20 +28,30 @@ A game with timer `none` SHALL have no clocks: no player can run out of time, ch
 - **THEN** it is still Esteban's turn and nobody receives a message
 
 ### Requirement: Clocks start with the game
-When a timed game starts, every player's clock SHALL be set to the mode's starting time and the first player's clock SHALL start running.
+When a timed game starts, every player's clock SHALL be set to the mode's starting time. The first player's clock SHALL start running when play begins, at the end of the preparation that `game-preparation` describes, not when the game starts.
 
 #### Scenario: First player's clock runs
 - **GIVEN** a game with timer `normal`, players Ana and Esteban, Ana first in the turn order
-- **WHEN** the game starts and 4 seconds pass
+- **WHEN** play begins and 4 seconds pass
 - **THEN** Ana's clock shows 26 seconds and Esteban's shows 30
 
+#### Scenario: Clocks wait for the preparation
+- **GIVEN** a game with timer `normal`, players Ana and Esteban, Ana first in the turn order
+- **WHEN** the game starts and 20 seconds of preparation pass
+- **THEN** Ana's and Esteban's clocks both show 30 seconds
+
 ### Requirement: Clock runs only on the player's own mark phase
-A player's clock SHALL run only while it is their turn, in the `mark` phase, with no vote open. At every other moment it SHALL keep its value.
+A player's clock SHALL run only while it is their turn, in the `mark` phase, with no vote open and no preparation. At every other moment it SHALL keep its value.
 
 #### Scenario: Other players' clocks stay still
 - **GIVEN** a game with timer `normal` and it is Ana's turn
 - **WHEN** 5 seconds pass
 - **THEN** Ana's clock has gone down by 5 seconds and Esteban's has not changed
+
+#### Scenario: Clock still during preparation
+- **GIVEN** a game with timer `fast`, Ana first in the turn order, still in preparation
+- **WHEN** 15 seconds pass
+- **THEN** Ana has not lost her turn and her clock shows 10 seconds
 
 ### Requirement: Increment after a finished turn
 When a player's turn ends with a move, the time it took SHALL be taken from their clock and the mode's increment SHALL then be added to it. A turn ends with a move when a mark completes no U or exactly one U, or when a U is chosen, by the player or by the server. There SHALL be no upper limit to a clock.
@@ -160,6 +170,11 @@ In a timed game, the game screen SHALL show each player's remaining time next to
 #### Scenario: Untimed game shows no clocks
 - **WHEN** a game with timer `none` starts
 - **THEN** the game screen shows no clock
+
+#### Scenario: Clock does not count down during preparation
+- **GIVEN** a game with timer `normal` is in preparation and Ana, first in the turn order, shows "0:30"
+- **WHEN** 5 seconds pass
+- **THEN** Ana's clock still shows "0:30"
 
 ### Requirement: Choose clock on the game screen
 While a choose clock runs, the turn bar SHALL show it counting down, in the same format as the player clocks: "Choose a U (<time>)" for the player choosing and "<name> is choosing a U (<time>)" for everyone else.

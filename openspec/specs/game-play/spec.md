@@ -58,7 +58,7 @@ On their turn, in the `mark` phase, a player SHALL mark one empty cell by sendin
 - **THEN** cell (2, 3) is owned by Esteban and is the last cell marked
 
 ### Requirement: Move errors
-The system SHALL reject an invalid move without changing the game, replying `error` with the first matching code in this order: `game_not_started` (not in a started game), `not_your_turn`, `vote_pending` (a vote is open), `choice_pending` (a `mark_cell` while the turn is in the `choose` phase), `cell_out_of_bounds` (missing, non-integer or out-of-range `row` or `col`), then `cell_taken` (the cell is not empty).
+The system SHALL reject an invalid move without changing the game, replying `error` with the first matching code in this order: `game_not_started` (not in a started game), `game_preparing` (the game is in preparation), `not_your_turn`, `vote_pending` (a vote is open), `choice_pending` (a `mark_cell` while the turn is in the `choose` phase), `cell_out_of_bounds` (missing, non-integer or out-of-range `row` or `col`), then `cell_taken` (the cell is not empty).
 
 #### Scenario: Out of turn
 - **GIVEN** it is Esteban's turn
@@ -94,6 +94,11 @@ The system SHALL reject an invalid move without changing the game, replying `err
 - **GIVEN** it is Esteban's turn and he proposed ending the game
 - **WHEN** Esteban sends `mark_cell` with an empty cell
 - **THEN** Esteban receives `error` with code `vote_pending` and the cell stays empty
+
+#### Scenario: Out of turn during preparation
+- **GIVEN** Esteban is first in the turn order and the game is in preparation
+- **WHEN** Ana sends `mark_cell`
+- **THEN** Ana receives `error` with code `game_preparing`
 
 ### Requirement: U shape
 A U SHALL be 5 cells owned by the same player and not disabled, forming the U pentomino: a row or column of 3 cells with one more cell at each end on the same side. It can open up, down, left or right. The notch cell between the two arms SHALL NOT be checked: it can be empty or held by anyone.
@@ -158,7 +163,7 @@ In the `choose` phase, the player whose turn it is SHALL pick one candidate U by
 - **THEN** the cells of candidate 1 are disabled, Esteban scores 1 point, the cells of the other candidate that are not in candidate 1 stay enabled, and it is the next player's turn
 
 ### Requirement: Choice errors
-The system SHALL reject a `choose_u` without changing the game, replying `error` with the first matching code in this order: `game_not_started`, `not_your_turn`, `vote_pending` (a vote is open), `no_choice_pending` (the turn is in the `mark` phase), then `invalid_choice` (missing, non-integer or out-of-range `index`).
+The system SHALL reject a `choose_u` without changing the game, replying `error` with the first matching code in this order: `game_not_started`, `game_preparing` (the game is in preparation), `not_your_turn`, `vote_pending` (a vote is open), `no_choice_pending` (the turn is in the `mark` phase), then `invalid_choice` (missing, non-integer or out-of-range `index`).
 
 #### Scenario: Nothing to choose
 - **GIVEN** it is Esteban's turn in the `mark` phase
@@ -175,8 +180,13 @@ The system SHALL reject a `choose_u` without changing the game, replying `error`
 - **WHEN** Esteban sends `choose_u` with index 0
 - **THEN** Esteban receives `error` with code `vote_pending`
 
+#### Scenario: Choice during preparation
+- **GIVEN** the game is in preparation
+- **WHEN** Esteban sends `choose_u` with index 0
+- **THEN** Esteban receives `error` with code `game_preparing`
+
 ### Requirement: Leaving a started game
-A player, host included, SHALL leave a started game by sending `leave_game`, when their connection closes, or when the server expels them for inactivity as `inactivity-expulsion` describes. They SHALL be confirmed with `game_left` when they sent `leave_game`, and their connection SHALL then be free to create or join another game. Everyone still in the game SHALL receive `game_state` showing them as left.
+A player, host included, SHALL leave a started game by sending `leave_game` (except during preparation, as `game-preparation` describes), when their connection closes, or when the server expels them for inactivity as `inactivity-expulsion` describes. They SHALL be confirmed with `game_left` when they sent `leave_game`, and their connection SHALL then be free to create or join another game. Everyone still in the game SHALL receive `game_state` showing them as left.
 
 #### Scenario: Player leaves mid-game
 - **GIVEN** Esteban, Ana and Luis are playing
@@ -192,6 +202,11 @@ A player, host included, SHALL leave a started game by sending `leave_game`, whe
 - **GIVEN** Esteban, Ana and Luis are playing
 - **WHEN** the server expels Luis for inactivity
 - **THEN** Luis does not receive `game_left`, and Esteban and Ana receive `player_removed` and then `game_state` listing Luis as left
+
+#### Scenario: Leave rejected during preparation
+- **GIVEN** Esteban, Ana and Luis are in preparation
+- **WHEN** Luis sends `leave_game`
+- **THEN** Luis receives `error` with code `game_preparing`, and nobody receives `game_state`
 
 ### Requirement: What a leaving player leaves behind
 The cells of a player who left SHALL stay on the board, owned by them, and SHALL never be marked again or be part of a U. Their score SHALL stay in the game state, but they SHALL NOT win. They SHALL be skipped in the turn order. If it was their turn, the turn SHALL pass to the next remaining player; if they were choosing a U, they SHALL score nothing and no cell is disabled.
@@ -230,15 +245,20 @@ After a turn ends, if no cell is empty, the system SHALL end the game. The winne
 - **THEN** the winners are `["Ana"]`
 
 ### Requirement: Last player standing wins
-When a player leaves a started game and exactly one player is still in it, the system SHALL end the game at once with that player as the only winner, whatever the scores.
+When a player leaves a started game after its preparation and exactly one player is still in it, the system SHALL end the game at once with that player as the only winner, whatever the scores. During preparation the game is abandoned instead, as `game-preparation` describes.
 
 #### Scenario: Everyone else leaves
 - **GIVEN** Esteban has 0 points and Ana has 3
 - **WHEN** Ana leaves
 - **THEN** the game ends and Esteban is the only winner
 
+#### Scenario: Disconnect during preparation has no winner
+- **GIVEN** Esteban and Ana are in preparation
+- **WHEN** Ana's connection closes
+- **THEN** the game ends with no winner and reason `abandoned`
+
 ### Requirement: End of the game
-When a game ends, the system SHALL send `game_over` to every player still in it, with the winners, every player's final score, the reason (`board_full`, `last_player` or `vote`) and the final board. It SHALL then remove the game, freeing its name, and those connections SHALL no longer be in any game.
+When a game ends, the system SHALL send `game_over` to every player still in it, with the winners, every player's final score, the reason (`board_full`, `last_player`, `vote` or `abandoned`) and the final board. It SHALL then remove the game, freeing its name, and those connections SHALL no longer be in any game.
 
 #### Scenario: Game removed after the end
 - **GIVEN** "Partida 1" has just ended
@@ -256,7 +276,7 @@ When a game ends, the system SHALL send `game_over` to every player still in it,
 - **THEN** Esteban and Ana receive `game_over` with reason `vote`
 
 ### Requirement: Game screen
-On `game_started`, the client SHALL show the game screen: the board, where every empty cell has the same color, a fixed turn bar, the players in turn order with their color and score (players who left marked "(left)"), and a "Leave game" button that sends `leave_game` and returns to the lobby. All UI text SHALL be in English.
+On `game_started`, the client SHALL show the game screen: the board, where every empty cell has the same color, a fixed turn bar, the players in turn order with their color and score (players who left marked "(left)"), and a "Leave game" button that sends `leave_game` and returns to the lobby. The "Leave game" button SHALL be disabled while the game state has a preparation. All UI text SHALL be in English.
 
 #### Scenario: Screen after the start
 - **WHEN** `game_started` arrives for a 12 x 10 game with Ana first and Esteban second
@@ -265,6 +285,11 @@ On `game_started`, the client SHALL show the game screen: the board, where every
 #### Scenario: Leaving from the game screen
 - **WHEN** the user clicks "Leave game"
 - **THEN** the client sends `leave_game` and the user is on the lobby with no notice
+
+#### Scenario: No leaving during preparation
+- **GIVEN** the game state has a preparation
+- **WHEN** the game screen is shown
+- **THEN** the "Leave game" button is disabled
 
 ### Requirement: Whose turn it is
 The turn bar SHALL always show whose turn it is, with that player's name and color. For the player whose turn it is, it SHALL show "Your turn!", the board SHALL get a border in their color, and the page title SHALL say it is their turn. While a player chooses a U, the others SHALL see "<name> is choosing a U". The bar SHALL stay visible at any zoom level.
@@ -340,7 +365,7 @@ When the board area is taller than it is wide, the client SHALL draw the board r
 - **THEN** it is drawn 12 cells across and 30 cells down, and tapping a cell selects the same cell as on an unrotated board
 
 ### Requirement: Winner screen
-On `game_over`, the client SHALL show a winner screen: "You win!" when the user is the only winner, "<name> wins!" for another single winner, or "Draw between <names>" for several, plus every player's final score. For `last_player` it SHALL say everyone else left. For `vote` it SHALL say the players voted to end the game. Its "Close" button SHALL return to the lobby.
+On `game_over`, the client SHALL show a winner screen: "You win!" when the user is the only winner, "<name> wins!" for another single winner, or "Draw between <names>" for several, plus every player's final score. For `last_player` it SHALL say everyone else left. For `vote` it SHALL say the players voted to end the game. For `abandoned` it SHALL show "No winner" and say everyone else left before the game started, with no scores. Its "Close" button SHALL return to the lobby.
 
 #### Scenario: Another player wins
 - **GIVEN** the user is Ana
@@ -355,6 +380,11 @@ On `game_over`, the client SHALL show a winner screen: "You win!" when the user 
 - **GIVEN** the user is Ana
 - **WHEN** `game_over` arrives with winners `["Esteban"]` and reason `vote`
 - **THEN** the user sees "Esteban wins!", a line saying the players voted to end the game, and the final scores
+
+#### Scenario: Abandoned before the start
+- **GIVEN** the user is Esteban
+- **WHEN** `game_over` arrives with winners `[]` and reason `abandoned`
+- **THEN** the user sees "No winner", a line saying everyone else left before the game started, and no scores
 
 #### Scenario: Closing returns to the lobby
 - **GIVEN** the winner screen is shown
@@ -405,7 +435,7 @@ On their turn, in the `mark` phase and with no vote open, a player SHALL propose
 - **THEN** Esteban and Ana receive `game_state` showing an open vote proposed by Esteban, in which Esteban has voted to end
 
 ### Requirement: Proposal errors
-The system SHALL reject a `propose_end` without changing the game, replying `error` with the first matching code in this order: `game_not_started`, `not_your_turn`, `vote_pending` (a vote is open), `choice_pending` (the turn is in the `choose` phase), then `no_proposals_left` (the player has 0 attempts).
+The system SHALL reject a `propose_end` without changing the game, replying `error` with the first matching code in this order: `game_not_started`, `game_preparing` (the game is in preparation), `not_your_turn`, `vote_pending` (a vote is open), `choice_pending` (the turn is in the `choose` phase), then `no_proposals_left` (the player has 0 attempts).
 
 #### Scenario: Out of turn
 - **GIVEN** it is Esteban's turn
@@ -426,6 +456,11 @@ The system SHALL reject a `propose_end` without changing the game, replying `err
 - **GIVEN** Esteban has proposed ending the game and the vote is open
 - **WHEN** Esteban sends `propose_end` again
 - **THEN** Esteban receives `error` with code `vote_pending`
+
+#### Scenario: Proposal during preparation
+- **GIVEN** Esteban is first in the turn order and the game is in preparation
+- **WHEN** Esteban sends `propose_end`
+- **THEN** Esteban receives `error` with code `game_preparing` and no vote is open
 
 ### Requirement: Open vote in the game state
 The `vote` of the game state SHALL carry its proposer, how many players have voted (the proposer included), how many players are still in the game, the whole seconds left, and the viewer's own vote (`end`, `continue` or null). It SHALL NOT reveal the other players' votes.
@@ -547,7 +582,7 @@ When a voter leaves during a vote, their vote SHALL no longer count and the majo
 - **THEN** the game ends with reason `last_player` and Esteban as the only winner
 
 ### Requirement: Propose button
-The turn bar SHALL show a "Propose ending (n left)" button, where n is the user's attempts left, except while the "Mark" button is shown. It SHALL be enabled only on the user's own turn, in the `mark` phase, with no vote open and at least 1 attempt left. Pressing it SHALL send `propose_end`.
+The turn bar SHALL show a "Propose ending (n left)" button, where n is the user's attempts left, except while the "Mark" button is shown. It SHALL be enabled only on the user's own turn, in the `mark` phase, with no vote open, no preparation and at least 1 attempt left. Pressing it SHALL send `propose_end`.
 
 #### Scenario: Proposing from the turn bar
 - **GIVEN** it is the user's turn in the `mark` phase and they have 2 attempts left
@@ -568,6 +603,11 @@ The turn bar SHALL show a "Propose ending (n left)" button, where n is the user'
 - **GIVEN** a cell is selected
 - **WHEN** the user taps that cell again
 - **THEN** the "Mark" button is gone and the "Propose ending" button is shown
+
+#### Scenario: Button disabled during preparation
+- **GIVEN** the user is first in the turn order and the game state has a preparation
+- **WHEN** the game screen is shown
+- **THEN** the "Propose ending" button is disabled
 
 ### Requirement: Voting panel
 While a vote is open, every player SHALL see "<name> wants to end the game" (or "You proposed ending the game" for the proposer), how many players have voted out of how many, and the seconds left, counting down. A player who has not voted SHALL see "End game" and "Keep playing" buttons that send `vote_end` with `end` true and false. Who voted what SHALL NOT be shown. The board SHALL ignore cell input meanwhile.
