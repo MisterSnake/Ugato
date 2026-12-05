@@ -1072,6 +1072,103 @@ dd {
   &.left-disabled.dimmed {
     filter: grayscale(0.7) saturate(0.6) brightness(0.55);
   }
+
+  /* A move or a U just made. Drawn on ::before so the cell box never changes
+     and ::after keeps the last-move dot. Only opacity is animated: the glow
+     itself stays still. Above the neighbors, which an outer glow paints over
+     without moving them. The tile is already var(--player), so the light part
+     of the glow is the player's color mixed with white. */
+  &.anim-mark,
+  &.anim-u {
+    z-index: 1;
+  }
+
+  &.anim-mark::before,
+  &.anim-u::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+  }
+
+  /* A smaller outer glow than the U's, so a U still stands out more. */
+  &.anim-mark::before {
+    box-shadow:
+      0 0 calc(8 * var(--hairline)) calc(2 * var(--hairline)) var(--player),
+      inset 0 0 0 calc(4 * var(--hairline))
+        color-mix(in srgb, var(--player), white 85%),
+      inset 0 0 calc(12 * var(--hairline)) calc(5 * var(--hairline))
+        color-mix(in srgb, var(--player), white 75%);
+    animation: cell-mark 2s ease-out forwards;
+  }
+
+  &.anim-u::before {
+    box-shadow:
+      0 0 calc(14 * var(--hairline)) calc(5 * var(--hairline)) var(--player),
+      0 0 0 calc(3 * var(--hairline))
+        color-mix(in srgb, var(--player), white 80%),
+      inset 0 0 calc(12 * var(--hairline)) calc(6 * var(--hairline))
+        color-mix(in srgb, var(--player), white 75%);
+    animation: cell-u 3s ease-in-out forwards;
+  }
+}
+
+/* Rises fast, holds, then fades out. */
+@keyframes cell-mark {
+  8%,
+  35% {
+    opacity: 1;
+  }
+
+  55% {
+    opacity: 0.85;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Three pulses, each weaker than the last. */
+@keyframes cell-u {
+  10% {
+    opacity: 1;
+  }
+
+  27% {
+    opacity: 0.25;
+  }
+
+  43% {
+    opacity: 0.75;
+  }
+
+  60% {
+    opacity: 0.15;
+  }
+
+  76% {
+    opacity: 0.45;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+/* A steady highlight instead, removed by the same timers. */
+@media (prefers-reduced-motion: reduce) {
+  .cell.anim-mark::before,
+  .cell.anim-u::before {
+    animation: none;
+    opacity: 1;
+    box-shadow:
+      0 0 0 calc(2 * var(--hairline)) var(--player),
+      inset 0 0 0 calc(3 * var(--hairline))
+        color-mix(in srgb, var(--player), white 75%);
+  }
 }
 
 .zoom,

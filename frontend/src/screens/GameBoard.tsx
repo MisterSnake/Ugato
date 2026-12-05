@@ -1,8 +1,9 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent } from 'react'
+import { boardChanges } from '../game/boardChanges'
 import { cellLook } from '../game/cellLook'
 import { createTapDetector } from '../game/tapDetector'
-import type { Color, GameState, Player, Position } from '../game/types'
+import type { Board, Color, GameState, Player, Position } from '../game/types'
 import {
   boardPosition,
   displayGrid,
@@ -42,6 +43,23 @@ interface Layout {
   revealed: string
 }
 
+type AnimationKind = 'mark' | 'u'
+
+/** One animation on one cell. Compared by identity to tell it from a later one. */
+interface Animation {
+  kind: AnimationKind
+}
+
+/** The animations playing, by cell key (`row-col`). */
+type Animations = Record<string, Animation>
+
+const ANIMATION_MS: Record<AnimationKind, number> = {
+  mark: 2000,
+  u: 3000,
+}
+
+const keyOf = ({ row, col }: Position) => `${row}-${col}`
+
 function viewOf({ area, custom }: Layout, grid: Grid): Viewport {
   if (!area) return UNMEASURED
   // A factor of 1 keeps a custom view within the limits of the current area.
@@ -70,6 +88,12 @@ export function GameBoard({
   // Where each pointer that is down was last seen.
   const pointers = useRef(new Map<number, Point>())
   const pressed = useRef<Position | null>(null)
+  // The board last rendered and the animations its changes started.
+  const [shown, setShown] = useState<{ board: Board; animations: Animations }>(
+    () => ({ board: state.board, animations: {} }),
+  )
+  // The pending end of each animation playing.
+  const timeouts = useRef(new Map<Animation, number>())
 
   const size = { width: state.board[0].length, height: state.board.length }
   const rotated = layout.area !== null && shouldRotate(layout.area)
@@ -104,6 +128,41 @@ export function GameBoard({
     }
     setLayout({ ...layout, custom, revealed: revealKey })
   }
+
+  // Adjusted while rendering, so a move is never drawn without its animation.
+  if (state.board !== shown.board) {
+    const { marked, scored } = boardChanges(shown.board, state.board)
+    const animations = { ...shown.animations }
+    if (marked) animations[keyOf(marked)] = { kind: 'mark' }
+    // Last, so the U animation replaces a mark animation on the same cell.
+    for (const cell of scored) animations[keyOf(cell)] = { kind: 'u' }
+    setShown({ board: state.board, animations })
+  }
+
+  // Each animation ends on a timer of its own, whatever arrives meanwhile.
+  useEffect(() => {
+    for (const [key, animation] of Object.entries(shown.animations)) {
+      if (timeouts.current.has(animation)) continue
+      const timeout = window.setTimeout(() => {
+        timeouts.current.delete(animation)
+        setShown((current) => {
+          if (current.animations[key] !== animation) return current
+          const { [key]: _ended, ...animations } = current.animations
+          return { ...current, animations }
+        })
+      }, ANIMATION_MS[animation.kind])
+      timeouts.current.set(animation, timeout)
+    }
+  }, [shown.animations])
+
+  // The animations stop with the board, for example on game over.
+  useEffect(() => {
+    const pending = timeouts.current
+    return () => {
+      for (const timeout of pending.values()) window.clearTimeout(timeout)
+      pending.clear()
+    }
+  }, [])
 
   function changeView(change: (view: Viewport, area: Size) => Viewport) {
     setLayout((current) =>
@@ -212,6 +271,7 @@ export function GameBoard({
             rotated={rotated}
             selected={selected}
             candidate={candidate}
+            animations={shown.animations}
           />
         </div>
       </div>
@@ -245,7 +305,7 @@ export function GameBoard({
 type CellsProps = Pick<
   GameBoardProps,
   'state' | 'players' | 'selected' | 'candidate'
-> & { rotated: boolean }
+> & { rotated: boolean; animations: Animations }
 
 // Memoized: panning moves the board without changing any of its 900 cells.
 const Cells = memo(function Cells({
@@ -254,6 +314,7 @@ const Cells = memo(function Cells({
   rotated,
   selected,
   candidate,
+  animations,
 }: CellsProps) {
   const size = { width: state.board[0].length, height: state.board.length }
   const grid = displayGrid(size, rotated)
@@ -277,6 +338,7 @@ const Cells = memo(function Cells({
     const isCandidate = candidate?.some((other) =>
       samePosition(other, position),
     )
+    const animation = animations[keyOf(position)]
     const classes = [
       'cell',
       look,
@@ -284,6 +346,7 @@ const Cells = memo(function Cells({
       isLastMove && 'last-move',
       samePosition(selected, position) && 'selected',
       candidate && (isCandidate ? 'candidate' : 'dimmed'),
+      animation && `anim-${animation.kind}`,
     ]
     const label = [
       `Row ${row + 1}, column ${col + 1}`,
