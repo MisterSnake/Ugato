@@ -24,6 +24,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   color_taken: 'That color is already used in this game.',
   game_in_progress: 'That game has already started',
   game_not_started: 'The game has not started.',
+  game_preparing: 'Wait for the game to start.',
   not_your_turn: 'It is not your turn.',
   choice_pending: 'Choose your U first.',
   cell_out_of_bounds: 'That cell is outside the board.',

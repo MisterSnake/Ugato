@@ -74,6 +74,26 @@ describe('WinnerScreen', () => {
     ).toHaveLength(3)
   })
 
+  it('names no winner and shows no scores in an abandoned game', async () => {
+    const { onClose } = renderWinner({
+      winners: [],
+      reason: 'abandoned',
+      scores: { Ana: 0, Esteban: 0 },
+    })
+
+    expect(
+      screen.getByRole('heading', { name: 'No winner' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Everyone else left before the game started.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('list', { name: 'Final scores' }),
+    ).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
   it('announces a draw', () => {
     renderWinner({ winners: ['Esteban', 'Ana'] })
 

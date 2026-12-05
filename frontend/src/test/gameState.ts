@@ -21,6 +21,7 @@ export function makeState(overrides: Partial<GameState> = {}): GameState {
     timer: 'none',
     clocks: null,
     chooseMsLeft: null,
+    preparation: null,
     ...overrides,
   }
 }

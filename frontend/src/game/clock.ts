@@ -30,6 +30,7 @@ export function isClockRunning(state: GameState, player: string): boolean {
     state.timer !== 'none' &&
     state.currentPlayer === player &&
     state.phase === 'mark' &&
-    !state.vote
+    !state.vote &&
+    !state.preparation
   )
 }

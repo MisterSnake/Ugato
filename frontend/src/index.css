@@ -916,6 +916,38 @@ dd {
   }
 }
 
+/* Over the board until play begins. Lighter than the inactivity alert, so the
+   board and the turn order stay visible behind it. */
+.preparation-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(10 10 25 / 45%);
+}
+
+.preparation {
+  display: grid;
+  justify-items: center;
+  gap: 0.6rem;
+  max-width: 24rem;
+  padding: 1.5rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+
+  p {
+    margin: 0;
+  }
+
+  .preparation-title {
+    font-family: var(--display);
+    font-size: 1.6rem;
+    color: var(--text-h);
+  }
+}
+
 /* A glass strip across the screen. */
 .game-notice {
   box-sizing: border-box;

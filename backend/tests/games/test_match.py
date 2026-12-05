@@ -20,6 +20,7 @@ from app.games.match import (
 from app.games.models import TimerMode
 from app.games.validation import ValidationError
 from tests.games.boards import parse_board
+from tests.games.matches import begin_play
 from tests.games.randomness import FixedOrder
 
 PLAYERS = ["Esteban", "Ana", "Luis"]
@@ -45,7 +46,7 @@ def make_match(grid: str, *order: str) -> Match:
     order = order or ("R", "B")
     match = Match(order, len(board[0]), len(board), FixedOrder(*order))
     match.board = board
-    return match
+    return begin_play(match)
 
 
 def assert_rejected(match: Match, code: str, move: Any) -> None:
@@ -352,6 +353,7 @@ def test_the_state_describes_the_whole_match() -> None:
         "timer": "none",
         "clocks": None,
         "chooseMsLeft": None,
+        "preparation": None,
     }
 
 
@@ -421,7 +423,7 @@ def voting_match(*order: str) -> tuple[Match, FakeClock]:
     order = order or ("R", "B", "G")
     clock = FakeClock()
     match = Match(order, 8, 8, FixedOrder(*order), clock=clock, vote_seconds=30)
-    return match, clock
+    return begin_play(match), clock
 
 
 def test_a_proposal_opens_a_vote_with_the_proposer_voting_to_end() -> None:
@@ -812,7 +814,7 @@ def timed_match(
     order = order or ("Ana", "Esteban", "Luis")
     clock = FakeClock()
     match = Match(order, 12, 8, FixedOrder(*order), clock=clock, timer=mode)
-    return match, clock
+    return begin_play(match), clock
 
 
 def times(match: Match) -> dict[str, float]:

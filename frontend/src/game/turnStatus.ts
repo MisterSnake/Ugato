@@ -7,6 +7,8 @@ export interface TurnStatus {
 
 export function turnStatus(state: GameState, me: string): TurnStatus {
   const { currentPlayer, phase } = state
+  // Nobody has the turn until play begins.
+  if (state.preparation) return { text: 'Get ready', isMyTurn: false }
   const isMyTurn = currentPlayer === me
   if (phase === 'choose') {
     const mine = state.chooseMsLeft === null ? 'Choose your U' : 'Choose a U'

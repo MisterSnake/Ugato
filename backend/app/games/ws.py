@@ -13,6 +13,7 @@ from app.games.lobby import LobbyHub, game_summary, get_lobby_hub, lobby_snapsho
 from app.games.match import (
     ALERT_SECONDS,
     IDLE_SECONDS,
+    PREPARATION_SECONDS,
     VOTE_SECONDS,
     Alerted,
     EndReason,
@@ -23,6 +24,7 @@ from app.games.match import (
     game_over_payload,
     get_alert_seconds,
     get_idle_seconds,
+    get_preparation_seconds,
     get_random,
     get_timer_modes,
     get_vote_seconds,
@@ -74,6 +76,8 @@ class Timing:
     # The wait counter of a game that has not started, and its host's alert.
     wait_seconds: float = WAIT_SECONDS
     wait_alert_seconds: float = WAIT_ALERT_SECONDS
+    # The preparation at the start of every game.
+    preparation_seconds: float = PREPARATION_SECONDS
 
 
 def get_grace_seconds() -> float:
@@ -90,6 +94,7 @@ def get_timing(
     alert_seconds: Annotated[float, Depends(get_alert_seconds)],
     wait_seconds: Annotated[float, Depends(get_wait_seconds)],
     wait_alert_seconds: Annotated[float, Depends(get_wait_alert_seconds)],
+    preparation_seconds: Annotated[float, Depends(get_preparation_seconds)],
 ) -> Timing:
     return Timing(
         vote_seconds=vote_seconds,
@@ -99,6 +104,7 @@ def get_timing(
         alert_seconds=alert_seconds,
         wait_seconds=wait_seconds,
         wait_alert_seconds=wait_alert_seconds,
+        preparation_seconds=preparation_seconds,
     )
 
 
@@ -158,6 +164,8 @@ class Table:
     idle_timer: asyncio.Task[None] | None = None
     # The `idle_epoch` the inactivity timer was started for.
     idle_timer_epoch: int = 0
+    # Begins play when the preparation runs out.
+    preparation_timer: asyncio.Task[None] | None = None
     # Ends each open inactivity alert, by player.
     alert_timers: dict[str, asyncio.Task[None]] = field(default_factory=dict)
 
@@ -165,6 +173,11 @@ class Table:
         if self.vote_timer is not None:
             self.vote_timer.cancel()
             self.vote_timer = None
+
+    def stop_preparation_timer(self) -> None:
+        if self.preparation_timer is not None:
+            self.preparation_timer.cancel()
+            self.preparation_timer = None
 
     def stop_turn_timer(self) -> None:
         if self.turn_timer is not None:
@@ -288,6 +301,8 @@ class ClientSession:
                 await self._leave()
             case {"type": "still_here"}:
                 await self._answer_alert()
+            case {"type": "player_ready"}:
+                await self._get_ready()
             case {"type": "keep_waiting"}:
                 await self._keep_waiting()
             case {"type": "start_game"}:
@@ -361,6 +376,10 @@ class ClientSession:
 
     async def _leave(self) -> None:
         if isinstance(self._role, PlayingRole):
+            # A closed connection still leaves during the preparation.
+            if self._role.game.match.preparing:
+                await send_error(self._websocket, "game_preparing")
+                return
             await self._quit_match(self._role, confirmation={"type": "game_left"})
             return
         left = self._leave_room()
@@ -558,6 +577,7 @@ class ClientSession:
             timer_modes=self._timing.timer_modes,
             idle_seconds=self._timing.idle_seconds,
             alert_seconds=self._timing.alert_seconds,
+            preparation_seconds=self._timing.preparation_seconds,
         )
         table = Table()
         for session, player in self._rooms.seats(game):
@@ -612,6 +632,17 @@ class ClientSession:
                 [(self._websocket, {"type": "inactivity_cleared"})],
             )
 
+    async def _get_ready(self) -> None:
+        """Declare this player ready. If it is no news, say nothing.
+
+        A late one is a normal race, not a mistake of the client.
+        """
+        role = self._role
+        if not isinstance(role, PlayingRole):
+            return
+        if role.game.match.ready(role.player.name):
+            await self._publish(role.game, role.table, None)
+
     async def _publish(
         self, game: Game, table: Table, notice: dict[str, Any] | None
     ) -> None:
@@ -635,10 +666,39 @@ class ClientSession:
 
     def _sync_timers(self, game: Game, table: Table) -> None:
         """Make the timers match the game. It must follow every change."""
+        self._sync_preparation_timer(game, table)
         self._sync_vote_timer(game, table)
         self._sync_turn_timer(game, table)
         self._sync_idle_timer(game, table)
         self._sync_alert_timers(game, table)
+
+    def _sync_preparation_timer(self, game: Game, table: Table) -> None:
+        """Keep a timer running exactly while the preparation lasts.
+
+        It has no grace window: that protects a move, and a late `player_ready`
+        changes nothing once play has begun.
+        """
+        deadline = game.match.preparation_deadline()
+        if deadline is None:
+            table.stop_preparation_timer()
+        elif table.preparation_timer is None:
+            epoch, seconds = deadline
+            table.preparation_timer = asyncio.create_task(
+                self._expire_preparation(game, table, epoch, seconds)
+            )
+
+    async def _expire_preparation(
+        self, game: Game, table: Table, epoch: int, delay: float
+    ) -> None:
+        """Begin play when the preparation runs out.
+
+        Like `_expire_vote`, it keeps working after this connection is gone.
+        """
+        await asyncio.sleep(delay)
+        _keep_expiring_task()
+        table.preparation_timer = None
+        if game.match.expire_preparation(epoch):
+            await self._publish(game, table, None)
 
     def _sync_vote_timer(self, game: Game, table: Table) -> None:
         """Keep a timer running exactly while a vote is open."""

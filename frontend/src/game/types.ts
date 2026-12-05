@@ -76,6 +76,18 @@ export interface VoteFailed {
   continueVotes: number
 }
 
+/** The time the players get at the start, before play begins. */
+export interface Preparation {
+  /** Whole seconds left, rounded up. */
+  secondsLeft: number
+  /** How many players still in the game are ready. */
+  ready: number
+  /** How many players are still in the game. */
+  total: number
+  /** Whether the user is ready. Nobody learns which others are. */
+  youReady: boolean
+}
+
 /** A started game. Players are identified by name. */
 export interface GameState {
   board: Board
@@ -93,6 +105,8 @@ export interface GameState {
   clocks: Record<string, number> | null
   /** What is left to choose a U, in ms, while the choose clock runs. */
   chooseMsLeft: number | null
+  /** The preparation while it lasts, `null` once play has begun. */
+  preparation: Preparation | null
   /** Only sent to the player who has to choose a U. */
   candidates?: Position[][]
 }
@@ -120,7 +134,8 @@ export interface PlayerRemoved {
 export interface GameOver {
   winners: string[]
   scores: Record<string, number>
-  reason: 'board_full' | 'last_player' | 'vote'
+  /** `abandoned` has no winners: everyone else left before play began. */
+  reason: 'board_full' | 'last_player' | 'vote' | 'abandoned'
   board: Board
 }
 
@@ -157,6 +172,7 @@ export type ErrorCode =
   | 'color_taken'
   | 'game_in_progress'
   | 'game_not_started'
+  | 'game_preparing'
   | 'not_your_turn'
   | 'choice_pending'
   | 'cell_out_of_bounds'

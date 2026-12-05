@@ -26,17 +26,20 @@ export function WinnerScreen({
     <main className="screen">
       <h1>{title}</h1>
       {detail && <p>{detail}</p>}
-      <ol aria-label="Final scores" className="card players final-scores">
-        {scores.map(([name, score]) => (
-          <li key={name}>
-            <span
-              aria-hidden="true"
-              className={`swatch color-${colorOf(name)}`}
-            />
-            {`${name} ${score}`}
-          </li>
-        ))}
-      </ol>
+      {/* Nobody played an abandoned game, so its scores say nothing. */}
+      {gameOver.reason !== 'abandoned' && (
+        <ol aria-label="Final scores" className="card players final-scores">
+          {scores.map(([name, score]) => (
+            <li key={name}>
+              <span
+                aria-hidden="true"
+                className={`swatch color-${colorOf(name)}`}
+              />
+              {`${name} ${score}`}
+            </li>
+          ))}
+        </ol>
+      )}
       <button type="button" className="btn btn-large" onClick={onClose}>
         Close
       </button>

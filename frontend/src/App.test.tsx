@@ -864,6 +864,27 @@ describe('App game start', () => {
   })
 })
 
+describe('App preparation', () => {
+  const preparing = makeState({
+    preparation: { secondsLeft: 30, ready: 0, total: 2, youReady: false },
+  })
+
+  it('shows the preparation and sends player_ready once', async () => {
+    const { server, user } = await startAsPlayer(preparing)
+
+    expect(
+      screen.getByRole('region', { name: 'Preparation' }),
+    ).toHaveTextContent('You play first')
+    await user.click(button('I am ready'))
+
+    expect(
+      server.sent.filter(
+        (message) => (message as { type: string }).type === 'player_ready',
+      ),
+    ).toEqual([{ type: 'player_ready' }])
+  })
+})
+
 describe('App moves', () => {
   it('shows each new state', async () => {
     const { server } = await startAsHost()

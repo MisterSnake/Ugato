@@ -11,6 +11,7 @@ import { canProposeEnd } from '../game/voteStatus'
 import { colorLabel } from './colorLabel'
 import { GameBoard } from './GameBoard'
 import { PlayerClock } from './PlayerClock'
+import { PreparationOverlay } from './PreparationOverlay'
 import { TurnText } from './TurnText'
 import { VotePanel } from './VotePanel'
 
@@ -30,6 +31,8 @@ interface GameScreenProps {
   onChoose: (index: number) => void
   onPropose: () => void
   onVote: (end: boolean) => void
+  /** Declares the user ready during the preparation. */
+  onReady: () => void
   onLeave: () => void
 }
 
@@ -44,6 +47,7 @@ export function GameScreen({
   onChoose,
   onPropose,
   onVote,
+  onReady,
   onLeave,
 }: GameScreenProps) {
   const status = turnStatus(state, me)
@@ -175,6 +179,18 @@ export function GameScreen({
         onTap={handleTap}
       />
 
+      {state.preparation && (
+        <PreparationOverlay
+          preparation={state.preparation}
+          firstPlayer={
+            state.turnOrder.find((name) => !state.leftPlayers.includes(name)) ??
+            state.currentPlayer
+          }
+          me={me}
+          onReady={onReady}
+        />
+      )}
+
       <ol aria-label="Players" className="scores">
         {state.turnOrder.map((name) => (
           <li key={name}>
@@ -197,7 +213,13 @@ export function GameScreen({
           </li>
         ))}
       </ol>
-      <button type="button" className="leave btn-danger" onClick={onLeave}>
+      <button
+        type="button"
+        className="leave btn-danger"
+        // The server rejects leaving during the preparation.
+        disabled={state.preparation !== null}
+        onClick={onLeave}
+      >
         Leave game
       </button>
     </main>

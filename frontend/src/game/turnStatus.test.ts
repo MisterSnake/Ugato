@@ -23,4 +23,18 @@ describe('turnStatus', () => {
 
     expect(turnStatus(state, me).text).toBe(text)
   })
+
+  it.each(['Ana', 'Esteban'])(
+    'during the preparation, tells %s to get ready, not whose turn it is',
+    (me) => {
+      const state = makeState({
+        preparation: { secondsLeft: 30, ready: 0, total: 2, youReady: false },
+      })
+
+      expect(turnStatus(state, me)).toEqual({
+        text: 'Get ready',
+        isMyTurn: false,
+      })
+    },
+  )
 })

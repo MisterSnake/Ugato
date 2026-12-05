@@ -63,6 +63,7 @@ export interface GameSocket {
   proposeEnd(): void
   voteEnd(end: boolean): void
   stillHere(): void
+  ready(): void
   keepWaiting(): void
   startGame(): void
   close(): void
@@ -206,6 +207,9 @@ export function createGameSocket(
     },
     stillHere() {
       send({ type: 'still_here' })
+    },
+    ready() {
+      send({ type: 'player_ready' })
     },
     keepWaiting() {
       send({ type: 'keep_waiting' })

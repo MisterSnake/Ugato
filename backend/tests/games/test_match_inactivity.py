@@ -7,6 +7,7 @@ import pytest
 from app.games.match import Alerted, Expelled, Match
 from app.games.models import TimerMode
 from tests.games.boards import parse_board
+from tests.games.matches import begin_play
 from tests.games.randomness import FixedOrder
 
 
@@ -41,7 +42,7 @@ def idle_match(
         idle_seconds=60,
         alert_seconds=20,
     )
-    return match, clock
+    return begin_play(match), clock
 
 
 def counters(match: Match) -> dict[str, float]:
