@@ -113,11 +113,25 @@ describe('GameScreen layout', () => {
     ).getAllByRole('listitem')
 
     expect(rows.map((row) => row.textContent)).toEqual([
-      'Ana 0',
-      'Luis 1 (left)',
-      'Esteban 2',
+      'Ana score 0',
+      'Luis score 1 (left)',
+      'Esteban score 2',
     ])
     expect(rows[0].querySelector('.swatch')).toHaveClass('color-blue')
+  })
+
+  it('shows each score apart from the name, marked with a star', () => {
+    renderGame({ scores: { Esteban: 3, Ana: 0 } })
+
+    const esteban = within(
+      screen.getByRole('list', { name: 'Players' }),
+    ).getAllByRole('listitem')[1]
+    expect(esteban.querySelector('.player-name')).toHaveTextContent(/^Esteban$/)
+    const score = esteban.querySelector('.score')
+    expect(score).toHaveTextContent(/^score 3$/)
+    expect(score).toHaveClass('color-red')
+    expect(score?.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+    expect(within(esteban).getByText('score')).toHaveClass('visually-hidden')
   })
 
   it('offers to leave the game', async () => {
@@ -614,6 +628,13 @@ describe('GameScreen voting panel', () => {
     expect(panel()).toHaveTextContent('30 s left')
   })
 
+  it('shows the seconds left in a fixed-width box', () => {
+    renderGame({ vote: openVote })
+
+    expect(within(panel()).getByText('30')).toHaveClass('countdown', 'seconds')
+    expect(panel()).toHaveTextContent('1 of 3 voted, 30 s left')
+  })
+
   it.each([
     ['End game', true],
     ['Keep playing', false],
@@ -695,7 +716,10 @@ describe('GameScreen player clocks', () => {
   it('shows the time of each player next to their score', () => {
     renderGame(slowGame)
 
-    expect(listedScores()).toEqual(['Ana 0 1:15', 'Esteban 0 9.4'])
+    expect(listedScores()).toEqual([
+      'Ana score 0 time 1:15',
+      'Esteban score 0 time 9.4',
+    ])
   })
 
   it('counts down only the clock of the current player', () => {
@@ -704,7 +728,10 @@ describe('GameScreen player clocks', () => {
 
     act(() => vi.advanceTimersByTime(5_000))
 
-    expect(listedScores()).toEqual(['Ana 0 1:10', 'Esteban 0 9.4'])
+    expect(listedScores()).toEqual([
+      'Ana score 0 time 1:10',
+      'Esteban score 0 time 9.4',
+    ])
   })
 
   it('shows tenths as they pass and stops at zero', () => {
@@ -712,10 +739,10 @@ describe('GameScreen player clocks', () => {
     renderGame({ ...slowGame, currentPlayer: 'Esteban' })
 
     act(() => vi.advanceTimersByTime(300))
-    expect(listedScores()).toContain('Esteban 0 9.1')
+    expect(listedScores()).toContain('Esteban score 0 time 9.1')
 
     act(() => vi.advanceTimersByTime(60_000))
-    expect(listedScores()).toContain('Esteban 0 0.0')
+    expect(listedScores()).toContain('Esteban score 0 time 0.0')
   })
 
   it('starts again from each new state', () => {
@@ -725,9 +752,9 @@ describe('GameScreen player clocks', () => {
 
     update({ ...slowGame, clocks: { Ana: 40_000, Esteban: 9_400 } })
 
-    expect(listedScores()).toContain('Ana 0 0:40')
+    expect(listedScores()).toContain('Ana score 0 time 0:40')
     act(() => vi.advanceTimersByTime(2_000))
-    expect(listedScores()).toContain('Ana 0 0:38')
+    expect(listedScores()).toContain('Ana score 0 time 0:38')
   })
 
   it('does not move a clock while a vote is open', () => {
@@ -741,7 +768,7 @@ describe('GameScreen player clocks', () => {
 
     act(() => vi.advanceTimersByTime(5_000))
 
-    expect(listedScores()).toContain('Esteban 0 0:21')
+    expect(listedScores()).toContain('Esteban score 0 time 0:21')
   })
 
   it('keeps no interval when no clock runs, or once it is closed', () => {
@@ -757,10 +784,33 @@ describe('GameScreen player clocks', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it('marks each clock with an icon after the score', () => {
+    renderGame({ timer: 'normal', clocks: { Ana: 30_000, Esteban: 30_000 } })
+
+    const rows = within(
+      screen.getByRole('list', { name: 'Players' }),
+    ).getAllByRole('listitem')
+    for (const row of rows) {
+      const clock = row.querySelector('.player-clock')
+      expect(clock?.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+      expect(clock).toHaveTextContent(/^time 0:30$/)
+      expect(within(row).getByText('time')).toHaveClass('visually-hidden')
+    }
+  })
+
   it('shows no clock in an untimed game', () => {
     renderGame()
 
-    expect(listedScores()).toEqual(['Ana 0', 'Esteban 0'])
+    expect(listedScores()).toEqual(['Ana score 0', 'Esteban score 0'])
+    expect(document.querySelector('.player-clock')).toBeNull()
+  })
+
+  it('shows each clock in a fixed-width box', () => {
+    renderGame(slowGame)
+
+    for (const time of ['1:15', '9.4']) {
+      expect(screen.getByText(time)).toHaveClass('countdown', 'clock-time')
+    }
   })
 })
 
@@ -831,13 +881,20 @@ describe('GameScreen choose clock', () => {
 
     act(() => vi.advanceTimersByTime(2_000))
 
-    expect(listedScores()).toContain('Esteban 0 0:18')
+    expect(listedScores()).toContain('Esteban score 0 time 0:18')
   })
 
   it('does not read every tick aloud', () => {
     renderGame(estebanChoosing, 'Ana')
 
     expect(screen.getByText('(5.0)')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('shows the time in a fixed-width box', () => {
+    renderGame(estebanChoosing, 'Ana')
+
+    expect(screen.getByText('(5.0)')).toHaveClass('countdown', 'clock-time')
+    expect(turnText()).toHaveTextContent('Esteban is choosing a U (5.0)')
   })
 
   it('keeps the candidate count next to the time', () => {
@@ -879,6 +936,15 @@ describe('GameScreen preparation overlay', () => {
     expect(overlay()).toHaveTextContent('Ana plays first')
     expect(overlay()).toHaveTextContent('0/2 ready')
     expect(allCells()).toHaveLength(120)
+  })
+
+  it('shows the countdown in a fixed-width box', () => {
+    renderGame(preparing())
+
+    expect(within(overlay()).getByText('30')).toHaveClass(
+      'countdown',
+      'seconds',
+    )
   })
 
   it('tells the first player that they play first', () => {
@@ -999,8 +1065,61 @@ describe('GameScreen during the preparation', () => {
       screen.getByRole('list', { name: 'Players' }),
     ).getAllByRole('listitem')
     expect(rows.map((row) => row.textContent)).toEqual([
-      'Ana 0 0:30',
-      'Esteban 0 0:30',
+      'Ana score 0 time 0:30',
+      'Esteban score 0 time 0:30',
     ])
+  })
+})
+
+describe('GameScreen long names', () => {
+  const longName = 'estebanmunozga190'
+
+  function renderLongNames() {
+    render(
+      <GameScreen
+        state={makeState({
+          turnOrder: [longName, 'Bandido123'],
+          currentPlayer: longName,
+          scores: { [longName]: 0, Bandido123: 0 },
+          endProposalsLeft: { [longName]: 2, Bandido123: 2 },
+        })}
+        players={[
+          { name: longName, color: 'blue' },
+          { name: 'Bandido123', color: 'red' },
+        ]}
+        me="Bandido123"
+        onMark={vi.fn()}
+        onChoose={vi.fn()}
+        onPropose={vi.fn()}
+        onVote={vi.fn()}
+        onReady={vi.fn()}
+        onLeave={vi.fn()}
+      />,
+    )
+  }
+
+  const nameIn = (row: number) =>
+    within(screen.getByRole('list', { name: 'Players' }))
+      .getAllByRole('listitem')
+      [row].querySelector('.player-name')
+
+  it('shortens a name longer than 10 characters, with the full one on hover', () => {
+    renderLongNames()
+
+    expect(nameIn(0)).toHaveTextContent(/^estebanmu…$/)
+    expect(nameIn(0)).toHaveAttribute('title', longName)
+  })
+
+  it('shows a name of 10 characters in full, with no tooltip', () => {
+    renderLongNames()
+
+    expect(nameIn(1)).toHaveTextContent(/^Bandido123$/)
+    expect(nameIn(1)).not.toHaveAttribute('title')
+  })
+
+  it('keeps the full name in the turn bar', () => {
+    renderLongNames()
+
+    expect(turnBar()).toHaveTextContent('estebanmunozga190 (Blue)')
   })
 })

@@ -816,7 +816,7 @@ describe('App game start', () => {
 
     expect(turnBar()).toHaveTextContent("Ana's turn")
     expect(turnBar()).toHaveTextContent('Ana (Blue)')
-    expect(scoreRows()).toEqual(['Ana 0', 'Esteban 0'])
+    expect(scoreRows()).toEqual(['Ana score 0', 'Esteban score 0'])
     expect(
       screen.queryByRole('button', { name: 'Cancel game' }),
     ).not.toBeInTheDocument()
@@ -898,7 +898,7 @@ describe('App moves', () => {
     })
 
     expect(turnBar()).toHaveTextContent('Your turn!')
-    expect(scoreRows()).toEqual(['Ana 1', 'Esteban 0'])
+    expect(scoreRows()).toEqual(['Ana score 1', 'Esteban score 0'])
   })
 
   it('sends the cell the user marks', async () => {

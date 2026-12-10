@@ -1,17 +1,15 @@
 import { useEffect, useRef } from 'react'
+import { Countdown } from './Countdown'
 
 interface IdleAlertProps {
   /** Whole seconds left before the user is cut off. */
   secondsLeft: number
   onStay: () => void
   title?: string
-  /** The countdown line for the seconds left. */
-  countdown?: (secondsLeft: number) => string
+  /** The countdown line before the seconds left, as in "Removing in 9 s". */
+  countdownLabel?: string
   buttonLabel?: string
 }
-
-const disconnectingIn = (secondsLeft: number) =>
-  `Disconnecting in ${secondsLeft} s`
 
 /**
  * Warns an inactive user that they are about to be cut off: by default,
@@ -22,7 +20,7 @@ export function IdleAlert({
   secondsLeft,
   onStay,
   title = "You'll be disconnected for inactivity",
-  countdown = disconnectingIn,
+  countdownLabel = 'Disconnecting in',
   buttonLabel = 'Stay connected',
 }: IdleAlertProps) {
   const stayRef = useRef<HTMLButtonElement>(null)
@@ -39,7 +37,11 @@ export function IdleAlert({
         className="card idle-alert"
       >
         <h2 id="idle-alert-title">{title}</h2>
-        <p id="idle-alert-countdown">{countdown(secondsLeft)}</p>
+        <p id="idle-alert-countdown">
+          {`${countdownLabel} `}
+          <Countdown size="seconds">{secondsLeft}</Countdown>
+          {' s'}
+        </p>
         <button ref={stayRef} type="button" className="btn" onClick={onStay}>
           {buttonLabel}
         </button>

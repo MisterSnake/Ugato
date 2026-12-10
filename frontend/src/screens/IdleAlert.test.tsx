@@ -29,6 +29,15 @@ describe('IdleAlert', () => {
     )
   })
 
+  it('shows the seconds in a fixed-width box', () => {
+    renderAlert(7)
+
+    expect(screen.getByText('7')).toHaveClass('countdown', 'seconds')
+    expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(
+      'Disconnecting in 7 s',
+    )
+  })
+
   it('focuses "Stay connected" when it opens', () => {
     renderAlert()
 
@@ -51,7 +60,7 @@ describe('IdleAlert', () => {
           secondsLeft={12}
           onStay={onStay}
           title="You'll be removed from the game for inactivity"
-          countdown={(seconds) => `Removing in ${seconds} s`}
+          countdownLabel="Removing in"
           buttonLabel="I'm here"
         />,
       )
@@ -69,6 +78,15 @@ describe('IdleAlert', () => {
       expect(dialog).toHaveTextContent('Removing in 12 s')
       expect(dialog).not.toHaveTextContent('Disconnecting')
       expect(hereButton()).toBeInTheDocument()
+    })
+
+    it('shows its seconds in a fixed-width box', () => {
+      renderConfigured()
+
+      expect(screen.getByText('12')).toHaveClass('countdown', 'seconds')
+      expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(
+        'Removing in 12 s',
+      )
     })
 
     it('focuses its button and calls onStay when it is clicked', async () => {

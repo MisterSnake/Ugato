@@ -46,6 +46,13 @@ describe('WaitAlert', () => {
     expect(dialog()).toHaveTextContent('Closing in 60 s')
   })
 
+  it('shows the seconds in a fixed-width box, described by the dialog', () => {
+    renderAlert()
+
+    expect(screen.getByText('60')).toHaveClass('countdown', 'seconds')
+    expect(dialog()).toHaveAccessibleDescription('Closing in 60 s')
+  })
+
   it('focuses "Keep waiting" and offers "Cancel game"', () => {
     renderAlert()
 

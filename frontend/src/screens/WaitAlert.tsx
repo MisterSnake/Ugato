@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { WaitAlert as Alert } from '../game/types'
+import { Countdown } from './Countdown'
 import { useCountdown } from './useCountdown'
 
 interface WaitAlertProps {
@@ -44,7 +45,11 @@ export function WaitAlert({
         className="card idle-alert"
       >
         <h2 id="wait-alert-title">Your game is still waiting for players</h2>
-        <p id="wait-alert-countdown">{`Closing in ${secondsLeft} s`}</p>
+        <p id="wait-alert-countdown">
+          {'Closing in '}
+          <Countdown size="seconds">{secondsLeft}</Countdown>
+          {' s'}
+        </p>
         <div className="actions wait-alert-actions">
           <button
             ref={keepRef}

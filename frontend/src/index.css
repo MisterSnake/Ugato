@@ -944,8 +944,7 @@ dd {
   .preparation-title {
     font-family: var(--display);
     font-size: 1.6rem;
-    color: var(--text-h);
-  }
+    color: var(--text-h);  }
 }
 
 /* A glass strip across the screen. */
@@ -1073,6 +1072,103 @@ dd {
   &.left-disabled.dimmed {
     filter: grayscale(0.7) saturate(0.6) brightness(0.55);
   }
+
+  /* A move or a U just made. Drawn on ::before so the cell box never changes
+     and ::after keeps the last-move dot. Only opacity is animated: the glow
+     itself stays still. Above the neighbors, which an outer glow paints over
+     without moving them. The tile is already var(--player), so the light part
+     of the glow is the player's color mixed with white. */
+  &.anim-mark,
+  &.anim-u {
+    z-index: 1;
+  }
+
+  &.anim-mark::before,
+  &.anim-u::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+  }
+
+  /* A smaller outer glow than the U's, so a U still stands out more. */
+  &.anim-mark::before {
+    box-shadow:
+      0 0 calc(8 * var(--hairline)) calc(2 * var(--hairline)) var(--player),
+      inset 0 0 0 calc(4 * var(--hairline))
+        color-mix(in srgb, var(--player), white 85%),
+      inset 0 0 calc(12 * var(--hairline)) calc(5 * var(--hairline))
+        color-mix(in srgb, var(--player), white 75%);
+    animation: cell-mark 2s ease-out forwards;
+  }
+
+  &.anim-u::before {
+    box-shadow:
+      0 0 calc(14 * var(--hairline)) calc(5 * var(--hairline)) var(--player),
+      0 0 0 calc(3 * var(--hairline))
+        color-mix(in srgb, var(--player), white 80%),
+      inset 0 0 calc(12 * var(--hairline)) calc(6 * var(--hairline))
+        color-mix(in srgb, var(--player), white 75%);
+    animation: cell-u 3s ease-in-out forwards;
+  }
+}
+
+/* Rises fast, holds, then fades out. */
+@keyframes cell-mark {
+  8%,
+  35% {
+    opacity: 1;
+  }
+
+  55% {
+    opacity: 0.85;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Three pulses, each weaker than the last. */
+@keyframes cell-u {
+  10% {
+    opacity: 1;
+  }
+
+  27% {
+    opacity: 0.25;
+  }
+
+  43% {
+    opacity: 0.75;
+  }
+
+  60% {
+    opacity: 0.15;
+  }
+
+  76% {
+    opacity: 0.45;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+/* A steady highlight instead, removed by the same timers. */
+@media (prefers-reduced-motion: reduce) {
+  .cell.anim-mark::before,
+  .cell.anim-u::before {
+    animation: none;
+    opacity: 1;
+    box-shadow:
+      0 0 0 calc(2 * var(--hairline)) var(--player),
+      inset 0 0 0 calc(3 * var(--hairline))
+        color-mix(in srgb, var(--player), white 75%);
+  }
 }
 
 .zoom,
@@ -1087,30 +1183,64 @@ dd {
   min-width: 3rem;
 }
 
-.clock {
+/* A ticking number keeps one width, so nothing around it moves. The widths
+   are in em, not ch: ch follows the weight, and a running clock is bold. The
+   bundled fonts have no tabular digits, so a digit can still shift inside its
+   box, but the box itself does not change. */
+.countdown {
+  display: inline-block;
+  text-align: end;
   font-variant-numeric: tabular-nums;
+
+  /* "0:00" in bold Poppins or "(5.0)" in Lilita One, about 2.4em, with a
+     margin for fallback fonts. */
+  &.clock-time {
+    min-width: 2.6em;
+  }
+
+  /* Two digits, up to about 1.3em in both fonts. */
+  &.seconds {
+    min-width: 1.4em;
+  }
 }
 
 .turn-text .clock {
   color: var(--text-h);
 }
 
-.scores .clock {
+/* The clock and its icon are muted, and bright while the clock runs. */
+.scores .player-clock {
+  white-space: nowrap;
   color: var(--muted);
 
-  &.running {
-    font-weight: 600;
+  &:has(.running) {
     color: var(--text-h);
+  }
+
+  .clock.running {
+    font-weight: 600;
   }
 }
 
-/* Names and scores are light, and the clocks stand out in bold. */
+/* Names are light. Each score stands out in bold in its player's color, with
+   a star, so it cannot be mistaken for the clock next to it. */
 .scores {
   margin: 0;
   padding: 0;
   list-style: none;
   color: var(--text);
   overflow-wrap: anywhere;
+
+  /* The star of a score and the icon of a clock. */
+  .icon {
+    margin-inline-end: 0.15em;
+  }
+
+  .score {
+    font-weight: 600;
+    color: var(--player);
+    white-space: nowrap;
+  }
 }
 
 /* A phone on its side has width to spare but little height. Stacked around the
