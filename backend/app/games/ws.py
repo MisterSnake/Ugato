@@ -626,7 +626,7 @@ class ClientSession:
         Before `game_started`, the player who filled it, if anyone did, gets
         `game_joined` and every other player `game_updated`; a game against
         the AI (`bot`, its AI player's brain and random source) sends
-        `game_started` alone.
+        `game_started` alone, with the game's summary.
         """
         room = self._rooms.room(game)
         if room is not None:
@@ -674,9 +674,13 @@ class ClientSession:
             for session in self._rooms.members(game)
             if bot is None
         ]
-        await deliver(
-            table.outbox, announcements + self._state_deliveries(game, "game_started")
-        )
+        started = self._state_deliveries(game, "game_started")
+        if bot is not None:
+            # No game_created or game_joined came first, so the user learns
+            # the AI player's color from here.
+            for _, message in started:
+                message["game"] = summary
+        await deliver(table.outbox, announcements + started)
 
     def start_playing(self, role: PlayingRole) -> None:
         self._role = role

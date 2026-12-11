@@ -261,7 +261,8 @@ counter of 60 seconds, kept by the server and never sent to anyone.
 
 - **Starting**: `create_ai_game` starts a 1 vs 1 game against an AI player at
   once: the user's next message is `game_started`, with no `game_created`, no
-  waiting room and no wait alert. The turn order is random, and the usual
+  waiting room and no wait alert. This `game_started` also carries `game`, the
+  game's summary (as in `game_created`), which gives the AI player's color. The turn order is random, and the usual
   [preparation](#preparation) follows. Every lobby subscriber gets a
   `games_list` when it starts and when it ends.
 - **The AI player**: named after its difficulty (`AI (Easy)`, `AI (Medium)`,
@@ -324,7 +325,7 @@ Field rules:
 | `game_updated` | `game`: same fields as in `game_created`, after a player joined or left |
 | `game_closed` | none. The host cancelled or disconnected before the start, or left a wait alert unanswered; this connection is no longer in a game. |
 | `games_list` | `games`: list of games, each with the same fields as `game` in `game_created`. Waiting games come first, then games in progress, then [games against the AI](#games-against-the-ai) whatever their status; each group is newest first. `aiAvailable`: whether `create_ai_game` can start a game. |
-| `game_started` | `state`: see [Game state](#game-state) |
+| `game_started` | `state`: see [Game state](#game-state). For a game against the AI, also `game`: same fields as in `game_created`. |
 | `game_state` | `state`: see [Game state](#game-state). Sent after a move, a proposal or a vote, after a vote failed, after a player left or was expelled, after a clock ran out, after a player got ready and when play begins. |
 | `vote_failed` | `proposer`, `endVotes`, `continueVotes`. A vote to end failed; a `game_state` follows. |
 | `turn_timed_out` | `player`: who ran out of time and lost the turn. A `game_state` follows. |

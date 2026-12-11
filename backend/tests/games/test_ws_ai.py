@@ -152,6 +152,11 @@ def test_a_valid_request_starts_the_game_at_once(client: TestClient) -> None:
         started = socket.receive_json()
 
         assert started["type"] == "game_started"
+        players = started["game"]["players"]
+        assert [(p["name"], p["ai"]) for p in players] == [
+            ("Esteban", False),
+            ("AI (Medium)", True),
+        ]
         state = started["state"]
         assert sorted(state["turnOrder"]) == ["AI (Medium)", "Esteban"]
         assert state["preparation"]["total"] == 2

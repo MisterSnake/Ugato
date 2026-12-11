@@ -95,7 +95,60 @@ describe('createGameSocket', () => {
 
     server.simulateMessage({ type: 'games_list', games: [game] })
 
-    expect(handler).toHaveBeenCalledExactlyOnceWith([game])
+    expect(handler).toHaveBeenCalledExactlyOnceWith({
+      games: [game],
+      aiAvailable: false,
+    })
+  })
+
+  it('passes whether games against the AI are available', () => {
+    const { client, server } = connect()
+    const handler = vi.fn()
+    client.on('games_list', handler)
+
+    server.simulateMessage({ type: 'games_list', games: [], aiAvailable: true })
+
+    expect(handler).toHaveBeenCalledExactlyOnceWith({
+      games: [],
+      aiAvailable: true,
+    })
+  })
+
+  it('sends create_ai_game with the request, queued until the socket opens', () => {
+    const { client, server } = connect()
+
+    client.createAIGame({
+      username: 'Esteban',
+      color: 'red',
+      difficulty: 'hard',
+      boardWidth: 10,
+      boardHeight: 8,
+      timer: 'normal',
+    })
+    server.simulateOpen()
+
+    expect(server.sent).toEqual([
+      {
+        type: 'create_ai_game',
+        username: 'Esteban',
+        color: 'red',
+        difficulty: 'hard',
+        boardWidth: 10,
+        boardHeight: 8,
+        timer: 'normal',
+      },
+    ])
+  })
+
+  it('passes the game of a game_started against the AI', () => {
+    const { client, server } = connect()
+    const handler = vi.fn()
+    client.on('game_started', handler)
+    const state = makeState()
+
+    server.simulateMessage({ type: 'game_started', state, game })
+
+    expect(handler).toHaveBeenCalledExactlyOnceWith({ state, game })
   })
 
   it('passes errors to their handlers', () => {
@@ -241,19 +294,27 @@ describe('createGameSocket playing', () => {
     ])
   })
 
-  it.each(['game_started', 'game_state'] as const)(
-    'passes the state of %s to its handlers',
-    (event) => {
-      const { client, server } = connect()
-      const handler = vi.fn()
-      client.on(event, handler)
-      const state = { currentPlayer: 'Ana' }
+  it('passes the state of game_started to its handlers', () => {
+    const { client, server } = connect()
+    const handler = vi.fn()
+    client.on('game_started', handler)
+    const state = { currentPlayer: 'Ana' }
 
-      server.simulateMessage({ type: event, state })
+    server.simulateMessage({ type: 'game_started', state })
 
-      expect(handler).toHaveBeenCalledExactlyOnceWith(state)
-    },
-  )
+    expect(handler).toHaveBeenCalledExactlyOnceWith({ state, game: undefined })
+  })
+
+  it('passes the state of game_state to its handlers', () => {
+    const { client, server } = connect()
+    const handler = vi.fn()
+    client.on('game_state', handler)
+    const state = { currentPlayer: 'Ana' }
+
+    server.simulateMessage({ type: 'game_state', state })
+
+    expect(handler).toHaveBeenCalledExactlyOnceWith(state)
+  })
 
   it('passes game_over to its handlers', () => {
     const { client, server } = connect()
@@ -361,7 +422,7 @@ describe('createGameSocket voting', () => {
 
     server.simulateMessage({ type: 'game_started', state })
 
-    expect(handler).toHaveBeenCalledExactlyOnceWith(state)
+    expect(handler).toHaveBeenCalledExactlyOnceWith({ state, game: undefined })
   })
 
   it('sends player_ready, queued until the socket opens', () => {

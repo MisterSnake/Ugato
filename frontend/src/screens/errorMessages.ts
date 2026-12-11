@@ -18,6 +18,8 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   invalid_max_players: `Max players must be between ${MIN_PLAYERS} and ${MAX_PLAYERS}.`,
   invalid_board: `Width and height must be ${BOARD_MIN_SIZE}-${BOARD_MAX_SIZE}, and height cannot exceed width.`,
   invalid_timer: 'Choose a timer.',
+  invalid_difficulty: 'Choose a difficulty.',
+  ai_unavailable: 'Games against the AI are not available right now.',
   game_not_found: 'That game is no longer available.',
   game_full: 'That game is full.',
   username_taken: 'That name is already used in this game.',

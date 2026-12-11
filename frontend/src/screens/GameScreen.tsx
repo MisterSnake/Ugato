@@ -195,8 +195,10 @@ export function GameScreen({
 
       <ol aria-label="Players" className="scores">
         {state.turnOrder.map((name) => {
-          // Shortened here only: everywhere else shows the full name.
-          const shown = shortName(name)
+          // Shortened here only: everywhere else shows the full name. The
+          // names of AI players are fixed and short enough, so they stay whole.
+          const ai = players.some((player) => player.name === name && player.ai)
+          const shown = ai ? name : shortName(name)
           return (
             <li key={name}>
               <span

@@ -1,4 +1,5 @@
 import type {
+  CreateAIGameRequest,
   CreateGameRequest,
   GameOver,
   GameState,
@@ -31,7 +32,7 @@ export interface GameSocketEvents {
   game_joined: GameSummary
   game_updated: GameSummary
   game_closed: undefined
-  game_started: GameState
+  game_started: { state: GameState; game?: GameSummary }
   game_state: GameState
   game_over: GameOver
   vote_failed: VoteFailed
@@ -43,7 +44,7 @@ export interface GameSocketEvents {
   wait_alert: WaitAlert
   wait_cleared: undefined
   wait_expired: undefined
-  games_list: GameSummary[]
+  games_list: { games: GameSummary[]; aiAvailable: boolean }
   error: ServerError
   close: { intentional: boolean }
 }
@@ -55,6 +56,7 @@ type Handlers = {
 export interface GameSocket {
   subscribeLobby(): void
   createGame(request: CreateGameRequest): void
+  createAIGame(request: CreateAIGameRequest): void
   joinGame(request: JoinGameRequest): void
   cancel(): void
   leave(): void
@@ -136,11 +138,10 @@ export function createGameSocket(
       message.type === 'game_updated'
     ) {
       emit(message.type, message.game)
-    } else if (
-      message.type === 'game_started' ||
-      message.type === 'game_state'
-    ) {
-      emit(message.type, message.state)
+    } else if (message.type === 'game_started') {
+      emit('game_started', { state: message.state, game: message.game })
+    } else if (message.type === 'game_state') {
+      emit('game_state', message.state)
     } else if (message.type === 'game_over') {
       const { type: _type, ...gameOver } = message
       emit('game_over', gameOver)
@@ -165,7 +166,10 @@ export function createGameSocket(
     ) {
       emit(message.type, undefined)
     } else if (message.type === 'games_list') {
-      emit('games_list', message.games)
+      emit('games_list', {
+        games: message.games,
+        aiAvailable: message.aiAvailable ?? false,
+      })
     } else if (message.type === 'error') {
       const { type: _type, ...error } = message
       emit('error', error)
@@ -183,6 +187,9 @@ export function createGameSocket(
     },
     createGame(request) {
       send({ type: 'create_game', ...request })
+    },
+    createAIGame(request) {
+      send({ type: 'create_ai_game', ...request })
     },
     joinGame(request) {
       send({ type: 'join_game', ...request })

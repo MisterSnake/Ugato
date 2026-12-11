@@ -1746,3 +1746,138 @@ describe('App wait alert', () => {
     expect(createGameButton()).toBeEnabled()
   })
 })
+
+describe('App against the AI', () => {
+  const aiGame: GameSummary = {
+    name: 'vs-ai-0123456789abcdef0123456789abcdef',
+    maxPlayers: 2,
+    boardWidth: 8,
+    boardHeight: 8,
+    timer: 'none',
+    status: 'playing',
+    players: [
+      { name: 'Esteban', color: 'red', ai: false },
+      { name: 'AI (Medium)', color: 'blue', ai: true },
+    ],
+  }
+  const aiOpening = makeState({
+    turnOrder: ['AI (Medium)', 'Esteban'],
+    currentPlayer: 'AI (Medium)',
+    scores: { 'AI (Medium)': 0, Esteban: 0 },
+    endProposalsLeft: { 'AI (Medium)': 0, Esteban: 2 },
+  })
+
+  function renderAILobby() {
+    const app = renderApp()
+    const server = FakeWebSocket.latest
+    act(() => server.simulateOpen())
+    receive(server, { type: 'games_list', games: [], aiAvailable: true })
+    return { ...app, server }
+  }
+
+  async function submitAIForm() {
+    const app = renderAILobby()
+    await app.user.click(button('Play vs AI'))
+    await app.user.type(screen.getByLabelText('Your name'), 'Esteban')
+    await app.user.click(screen.getByRole('radio', { name: 'Red' }))
+    await app.user.click(button('Start'))
+    return app
+  }
+
+  it('hides "Play vs AI" when the server has no AI', () => {
+    renderLobby()
+
+    expect(
+      screen.queryByRole('button', { name: 'Play vs AI' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('opens the form without sending anything', async () => {
+    const { server, user } = renderAILobby()
+    const sent = server.sent.length
+
+    await user.click(button('Play vs AI'))
+
+    expect(screen.getByRole('heading', { name: 'Play vs AI' })).toBeInTheDocument()
+    expect(server.sent).toHaveLength(sent)
+  })
+
+  it('sends create_ai_game and locks the form until the answer', async () => {
+    const { server } = await submitAIForm()
+
+    expect(server.sent.at(-1)).toEqual({
+      type: 'create_ai_game',
+      username: 'Esteban',
+      color: 'red',
+      difficulty: 'medium',
+      boardWidth: 8,
+      boardHeight: 8,
+      timer: 'none',
+    })
+    expect(button('Start')).toBeDisabled()
+    expect(button('Cancel')).toBeDisabled()
+  })
+
+  it('shows a server error on the form and unlocks it', async () => {
+    const { server } = await submitAIForm()
+
+    receive(server, { type: 'error', code: 'ai_unavailable' })
+
+    expect(
+      screen.getByText('Games against the AI are not available right now.'),
+    ).toBeInTheDocument()
+    expect(button('Start')).toBeEnabled()
+  })
+
+  it('cancels back to the lobby without sending anything', async () => {
+    const { server, user } = renderAILobby()
+    await user.click(button('Play vs AI'))
+    const sent = server.sent.length
+
+    await user.click(button('Cancel'))
+
+    expect(button('Play vs AI')).toBeEnabled()
+    expect(server.sent).toHaveLength(sent)
+  })
+
+  it('opens the game screen with the AI among the players', async () => {
+    const { server } = await submitAIForm()
+
+    receive(server, { type: 'game_started', state: aiOpening, game: aiGame })
+
+    const list = screen.getByRole('list', { name: 'Players' })
+    const aiRow = within(list).getByText('AI (Medium)').closest('li')!
+    expect(aiRow.querySelector('.swatch')).toHaveClass('color-blue')
+    expect(within(list).getByText('Esteban')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'Play vs AI' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('shows the winner screen and closes it as for other games', async () => {
+    const { server, user } = await submitAIForm()
+    receive(server, { type: 'game_started', state: aiOpening, game: aiGame })
+
+    receive(server, {
+      type: 'game_over',
+      winners: ['AI (Medium)'],
+      scores: { 'AI (Medium)': 3, Esteban: 1 },
+      reason: 'board_full',
+      board: aiOpening.board,
+    })
+    expect(
+      screen.getByRole('heading', { name: 'AI (Medium) wins!' }),
+    ).toBeInTheDocument()
+    await user.click(button('Close'))
+
+    expect(button('Play vs AI')).toBeEnabled()
+  })
+
+  it('keeps "Play vs AI" disabled, not hidden, after the connection is lost', () => {
+    const { server } = renderAILobby()
+
+    act(() => server.simulateServerClose())
+
+    expect(button('Play vs AI')).toBeDisabled()
+  })
+})

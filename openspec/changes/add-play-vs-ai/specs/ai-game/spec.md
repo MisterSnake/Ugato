@@ -127,7 +127,7 @@ From the moment a valid "Play vs AI" form sends `create_ai_game` until the serve
 - **THEN** "Start" and "Cancel" are disabled until the server answers
 
 ### Requirement: From the form to the game screen
-When `game_started` arrives after the form sent `create_ai_game`, the client SHALL show the game screen directly, with the AI player shown by its name and color like any other player.
+The `game_started` of a game against the AI SHALL carry, besides `state`, `game`: the game's summary as in `game_created`, since no `game_created` came first. When it arrives after the form sent `create_ai_game`, the client SHALL show the game screen directly, with the AI player shown by its name and color (from `game`) like any other player.
 
 #### Scenario: Game screen opens
 - **GIVEN** the user submitted the "Play vs AI" form

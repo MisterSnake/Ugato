@@ -300,3 +300,95 @@ describe('HomeScreen', () => {
     expect(document.body.innerHTML).toBe(before)
   })
 })
+
+describe('HomeScreen against the AI', () => {
+  const playVsAI = () => screen.queryByRole('button', { name: 'Play vs AI' })
+
+  it('shows "Play vs AI" when the mode is available', () => {
+    renderHome({ lobby: { ...emptyLobby, aiAvailable: true } })
+
+    expect(playVsAI()).toBeEnabled()
+  })
+
+  it('hides "Play vs AI" when the mode is unavailable', () => {
+    renderHome({ lobby: { ...emptyLobby, aiAvailable: false } })
+
+    expect(playVsAI()).not.toBeInTheDocument()
+  })
+
+  it('disables "Play vs AI" while disconnected, like "Create game"', () => {
+    renderHome({
+      lobby: { status: 'disconnected', games: [], aiAvailable: true },
+    })
+
+    expect(playVsAI()).toBeDisabled()
+    expect(createGameButton()).toBeDisabled()
+  })
+
+  it('opens the form through its handler', async () => {
+    const onPlayVsAI = vi.fn()
+    renderHome({ lobby: { ...emptyLobby, aiAvailable: true }, onPlayVsAI })
+
+    await userEvent.click(playVsAI()!)
+
+    expect(onPlayVsAI).toHaveBeenCalledOnce()
+  })
+
+  const vsAI: GameSummary = {
+    name: 'vs-ai-0123456789abcdef0123456789abcdef',
+    maxPlayers: 2,
+    boardWidth: 10,
+    boardHeight: 8,
+    timer: 'normal',
+    status: 'playing',
+    players: [
+      { name: 'Esteban', color: 'red', ai: false },
+      { name: 'AI (Hard)', color: 'blue', ai: true },
+    ],
+  }
+
+  it('draws a game against the AI as "vs AI", without a join button or its id', () => {
+    renderHome({ lobby: { status: 'ready', games: [vsAI] } })
+
+    const row = screen.getByRole('listitem')
+    for (const text of [
+      'vs AI',
+      'Esteban (Red)',
+      'AI (Hard) (Blue)',
+      '10 x 8',
+      'Normal 30-10',
+      'In progress',
+    ]) {
+      expect(within(row).getByText(text)).toBeInTheDocument()
+    }
+    expect(within(row).queryByRole('button')).not.toBeInTheDocument()
+    expect(row).not.toHaveTextContent(vsAI.name)
+  })
+
+  it("lists each AI player of a game against several", () => {
+    const game: GameSummary = {
+      ...vsAI,
+      players: [
+        ...vsAI.players,
+        { name: 'AI (Easy)', color: 'green', ai: true },
+      ],
+    }
+    renderHome({ lobby: { status: 'ready', games: [game] } })
+
+    const row = screen.getByRole('listitem')
+    expect(within(row).getByText('AI (Hard) (Blue)')).toBeInTheDocument()
+    expect(within(row).getByText('AI (Easy) (Green)')).toBeInTheDocument()
+  })
+
+  it('keeps the ordinary row for a game with several users', () => {
+    const game: GameSummary = {
+      ...vsAI,
+      name: 'Partida 1',
+      players: [...vsAI.players, { name: 'Ana', color: 'green', ai: false }],
+    }
+    renderHome({ lobby: { status: 'ready', games: [game] } })
+
+    expect(screen.getByText('Partida 1')).toBeInTheDocument()
+    expect(screen.queryByText('vs AI')).not.toBeInTheDocument()
+  })
+})
