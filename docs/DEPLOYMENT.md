@@ -10,6 +10,7 @@ mano.
 - [Paso 3: hacer pública la imagen](#hacer-publica-la-imagen) (solo si el primer deploy lo pide)
 - [Dónde ver la URL del juego](#url-del-juego)
 - [Si el despliegue falla](#si-el-despliegue-falla)
+- [Modelos de la IA](#modelos-ia)
 - [Logs](#logs)
 - [Rollback](#rollback)
 - [Desmontar todo](#desmontar)
@@ -209,6 +210,44 @@ estar publicado: el mensaje de `smoke` dice cuál de las dos partes no coincide.
   *subject* y reemplaza esta corrección, así que comprueba la línea `Subject:`
   que imprime.
 
+<a id="modelos-ia"></a>
+
+## Modelos de la IA
+
+El modo "Play vs AI" usa las redes de `backend/models/`, que van dentro de la
+imagen. No hay nada que configurar en Azure: los modelos se cambian con un
+commit y se publican con el push a `main`, como el resto del código.
+
+La carpeta tiene la tabla de niveles `levels.json` y, por cada modelo que la
+tabla nombra, `<modelo>.onnx` con su manifiesto `<modelo>.json`. Los produce el
+pipeline de `training/` (ver `training/README.md`).
+
+**Agregar o reemplazar los modelos.**
+
+1. Mientras `backend/.gitignore` tenga las líneas `models/*` y
+   `!models/README.md`, git ignora los modelos de esa carpeta. Bórralas la
+   primera vez que entregues modelos entrenados.
+2. Copia en `backend/models/` la tabla y los modelos que entregó el
+   entrenamiento, reemplazando los anteriores. Borra los modelos que la tabla
+   nueva ya no nombra.
+3. Comprueba en local: `./.venv/Scripts/python.exe -m uvicorn app.main:app`
+   desde `backend/`, y en el lobby aparece **Play vs AI**.
+4. Haz commit y merge a `main`. El deploy publica la imagen con los modelos.
+5. Comprueba en producción: abre el juego, y **Play vs AI** aparece junto a
+   **Create game**. En los logs (ver [Logs](#logs)) no debe haber
+   `AI model ... refused`. El backend lee los modelos con la primera conexión
+   después de arrancar, así que mira los logs después de abrir el juego.
+
+**Ocultar el modo.** Despliega sin `levels.json` (por ejemplo, borra el
+contenido de `backend/models/` salvo `README.md`). Sin tabla o sin modelo de
+respaldo (`backup`) el backend funciona igual, avisa en los logs (con la
+primera conexión) que los juegos contra la IA están apagados, y el lobby no
+muestra **Play vs AI**.
+
+Si un modelo no carga, el backend lo deja fuera de su nivel y sigue con los
+demás. Si una jugada falla, la IA usa el modelo de respaldo y, como último
+recurso, una jugada al azar, con un error en los logs.
+
 <a id="logs"></a>
 
 ## Logs
@@ -343,5 +382,7 @@ pueden tardar un día en aparecer.
   unos segundos mientras el backend despierta.
 - **Una sola réplica.** No subas `maxReplicas` ni agregues workers: cada
   instancia tendría sus propias partidas.
+- **La IA comparte la CPU.** Las jugadas de la IA corren de a una en un hilo
+  aparte, dentro del mismo cuarto de vCPU que el resto del backend.
 - Solo la URL de la Static Web App puede abrir el juego contra el backend. No hay
   dominio propio, ambientes de staging ni previews por pull request.

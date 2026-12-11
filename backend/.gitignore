@@ -1,3 +1,7 @@
 .venv/
 __pycache__/
 .pytest_cache/
+# AI models: until trained ones are handed over, only the folder itself is
+# kept, so a preview model never reaches production by accident.
+models/*
+!models/README.md

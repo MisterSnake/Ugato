@@ -58,8 +58,8 @@ Depends on `add-ai-training-pipeline` for the shared encoding and sampling fixtu
 
 ## 9. Deployment
 
-- [ ] 9.1 Image (no production code): copy a `backend/models/` folder (models, manifests, level table) into the image in `backend/Dockerfile`, with the folder allowed to be empty. Verify: an image built without models starts and reports `aiAvailable` false; one built with the test model reports true.
-- [ ] 9.2 Docs: describe in `docs/DEPLOYMENT.md` how to add or replace the models and how to hide the mode by deploying without them, and add the vs-AI flow to the architecture notes in `CLAUDE.md`. Verify: following the guide, a model set can be added and removed.
+- [x] 9.1 Image (no production code): copy a `backend/models/` folder (models, manifests, level table) into the image in `backend/Dockerfile`, with the folder allowed to be empty. Verify: an image built without models starts and reports `aiAvailable` false; one built with the test model reports true.
+- [x] 9.2 Docs: describe in `docs/DEPLOYMENT.md` how to add or replace the models and how to hide the mode by deploying without them, and add the vs-AI flow to the architecture notes in `CLAUDE.md`. Verify: following the guide, a model set can be added and removed.
 
 ## 10. Integration checks
 
