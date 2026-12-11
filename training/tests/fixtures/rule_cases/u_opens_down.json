@@ -1,0 +1,20 @@
+{
+  "name": "u_opens_down",
+  "description": "A mark completes one U that opens down.",
+  "players": ["R", "B"],
+  "scores": { "R": 0, "B": 0 },
+  "board": ["RRR.", "R...", "B..."],
+  "steps": [
+    {
+      "action": { "mark": [1, 2] },
+      "expect": {
+        "board": ["rrr.", "r.r.", "B..."],
+        "phase": "mark",
+        "candidates": [],
+        "scores": { "R": 1, "B": 0 },
+        "gameOver": false,
+        "currentPlayer": "B"
+      }
+    }
+  ]
+}

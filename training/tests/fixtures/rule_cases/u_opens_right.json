@@ -1,0 +1,20 @@
+{
+  "name": "u_opens_right",
+  "description": "The second player in the order completes one U that opens right.",
+  "players": ["B", "R"],
+  "scores": { "B": 0, "R": 2 },
+  "board": [".B..", "B...", "BB.R"],
+  "steps": [
+    {
+      "action": { "mark": [0, 0] },
+      "expect": {
+        "board": ["bb..", "b...", "bb.R"],
+        "phase": "mark",
+        "candidates": [],
+        "scores": { "B": 1, "R": 2 },
+        "gameOver": false,
+        "currentPlayer": "R"
+      }
+    }
+  ]
+}

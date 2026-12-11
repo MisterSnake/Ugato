@@ -112,7 +112,7 @@ The 24 planes SHALL be, in order: live (not disabled) cells of seats 0 to 4 (pla
 - **THEN** each value row has 6 entries between 0 and 1 that add up to 1 within a small tolerance
 
 ### Requirement: Manifest contents
-The manifest SHALL state the format version (`formatVersion`), the input name and its plane names in order, the output names, the maximum number of seats, the board sizes the model was trained on, its Elo rating per board-size bucket, its checkpoint id and the commit of the training code.
+The manifest SHALL state the format version (`formatVersion`), the input name and its plane names in order, the output names, the maximum number of seats, the board sizes the model accepts, its Elo rating per board-size bucket, its checkpoint id and the commit of the training code.
 
 #### Scenario: Manifest of an exported model
 - **WHEN** a model is exported

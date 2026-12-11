@@ -4,10 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository layout
 
-Two independent apps, their deployment files and OpenSpec planning artifacts, all in one git repo at the root (no root-level build or task runner):
+Two independent apps, the offline AI training pipeline, their deployment files and OpenSpec planning artifacts, all in one git repo at the root (no root-level build or task runner):
 
 - `backend/` — FastAPI app, Python 3.14, managed with `uv` (`pyproject.toml` + `uv.lock`).
 - `frontend/` — React 19 + TypeScript + Vite 8 app, npm (`package-lock.json`).
+- `training/` — offline training pipeline of the AI opponent (PyTorch, ONNX export), Python 3.14 with `uv`, pinned to CPU-only PyTorch. Never deployed; the backend must not import it.
 - `infra/` — Bicep template of the production infrastructure (`main.bicep`).
 - `.github/workflows/` — `ci.yml` checks pull requests to `main`; `deploy.yml` deploys every push to `main`.
 - `scripts/` — `bootstrap.sh`, the one-time Azure setup, run in Azure Cloud Shell.
@@ -23,6 +24,12 @@ Run commands from inside the relevant subdirectory.
 - Run tests: `./.venv/Scripts/python.exe -m pytest -q` (Windows venv). Prefer it to `uv run pytest`: on this machine Windows App Control blocks the `pytest.exe` launcher that `uv` generates (`Failed to spawn: pytest`, `os error 4551`). `uv run python -m pytest -q` also works.
 - Single test: `./.venv/Scripts/python.exe -m pytest tests/test_health.py::test_health -q`
 - Dev server: `./.venv/Scripts/python.exe -m uvicorn app.main:app --reload` (serves on port 8000; API routes live under `/api`). Run a single worker and never pass `--workers`: the game registry lives in process memory.
+
+### Training (`cd training`)
+
+- Install: `uv sync`
+- Run tests: `uv run python -m pytest -q` (not `uv run pytest`, for the same App Control reason as the backend).
+- Single test file: `uv run python -m pytest tests/test_engine.py -q`
 
 ### Frontend (`cd frontend`)
 

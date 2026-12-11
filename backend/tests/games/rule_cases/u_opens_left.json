@@ -1,0 +1,20 @@
+{
+  "name": "u_opens_left",
+  "description": "A mark completes one U that opens left.",
+  "players": ["R", "B"],
+  "scores": { "R": 0, "B": 0 },
+  "board": ["RR..", ".R..", "R..B"],
+  "steps": [
+    {
+      "action": { "mark": [2, 1] },
+      "expect": {
+        "board": ["rr..", ".r..", "rr.B"],
+        "phase": "mark",
+        "candidates": [],
+        "scores": { "R": 1, "B": 0 },
+        "gameOver": false,
+        "currentPlayer": "B"
+      }
+    }
+  ]
+}

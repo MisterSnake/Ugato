@@ -1,0 +1,20 @@
+{
+  "name": "notch_held_by_opponent",
+  "description": "The notch of a U belongs to the opponent: the U still scores, and the notch stays live.",
+  "players": ["R", "B"],
+  "scores": { "R": 0, "B": 0 },
+  "board": ["RBR.", "R.R.", "...."],
+  "steps": [
+    {
+      "action": { "mark": [1, 1] },
+      "expect": {
+        "board": ["rBr.", "rrr.", "...."],
+        "phase": "mark",
+        "candidates": [],
+        "scores": { "R": 1, "B": 0 },
+        "gameOver": false,
+        "currentPlayer": "B"
+      }
+    }
+  ]
+}

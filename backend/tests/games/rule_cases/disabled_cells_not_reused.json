@@ -1,0 +1,20 @@
+{
+  "name": "disabled_cells_not_reused",
+  "description": "A U that would need disabled cells of an earlier U does not score.",
+  "players": ["R", "B"],
+  "scores": { "R": 1, "B": 0 },
+  "board": ["r.r.R", "rrr.R", "....."],
+  "steps": [
+    {
+      "action": { "mark": [1, 3] },
+      "expect": {
+        "board": ["r.r.R", "rrrRR", "....."],
+        "phase": "mark",
+        "candidates": [],
+        "scores": { "R": 1, "B": 0 },
+        "gameOver": false,
+        "currentPlayer": "B"
+      }
+    }
+  ]
+}

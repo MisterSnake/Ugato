@@ -114,12 +114,13 @@ App se pide en cada despliegue.
 ## Paso 2: merge a `main`
 
 1. En github.com, abre el pull request y espera a que pasen los checks del
-   workflow **CI** (`backend`, `frontend`, `image` e `infra`).
+   workflow **CI** (`backend`, `training`, `frontend`, `image` e `infra`).
 2. Pulsa **Merge pull request**.
 3. Sigue el despliegue en
    <https://github.com/MisterSnake/Ugato/actions/workflows/deploy.yml>.
 
-Los jobs corren en este orden: `test-backend` y `test-frontend`, luego `image`,
+Los jobs corren en este orden: `test-backend`, `test-training` y
+`test-frontend`, luego `image`,
 `infra`, `frontend` y `smoke`. `smoke` comprueba durante unos 3 minutos que el
 backend y el frontend publican el commit recién mergeado.
 
@@ -176,7 +177,8 @@ abre `https://<frontendHostname>/version.json` y
 
 ## Si el despliegue falla
 
-Mientras `test-backend` o `test-frontend` fallen, no se despliega nada. Corrige
+Mientras `test-backend`, `test-training` o `test-frontend` fallen, no se
+despliega nada. Corrige
 el código con otro pull request. Para un fallo pasajero, usa **Re-run jobs →
 Re-run failed jobs**. Si falla `frontend` o `smoke`, el backend nuevo ya puede
 estar publicado: el mensaje de `smoke` dice cuál de las dos partes no coincide.
