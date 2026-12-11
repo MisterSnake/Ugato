@@ -6,7 +6,7 @@ Nothing here knows about connections.
 import functools
 import math
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from enum import StrEnum
 from random import Random
@@ -126,8 +126,11 @@ class Match:
         idle_seconds: float = IDLE_SECONDS,
         alert_seconds: float = ALERT_SECONDS,
         preparation_seconds: float = PREPARATION_SECONDS,
+        ai_players: Collection[str] = (),
     ) -> None:
         self.clock = clock
+        # AI players never propose or vote, and no vote counts them.
+        self.ai_players = frozenset(ai_players)
         self.vote_seconds = vote_seconds
         self.idle_seconds = idle_seconds
         self.alert_seconds = alert_seconds
@@ -144,7 +147,10 @@ class Match:
         self.candidates: list[Shape] = []
         self.scores = dict.fromkeys(self.turn_order, 0)
         self.left: set[str] = set()
-        self.proposals_left = dict.fromkeys(self.turn_order, MAX_END_PROPOSALS)
+        self.proposals_left = {
+            player: 0 if player in self.ai_players else MAX_END_PROPOSALS
+            for player in self.turn_order
+        }
         self.last_move: Position | None = None
         self.vote: Vote | None = None
         self._votes_opened = 0
@@ -426,7 +432,7 @@ class Match:
         self._finish_move(player)
 
     @_syncs_idle
-    def propose_end(self, player: str) -> None:
+    def propose_end(self, player: str) -> FailedVote | None:
         self._check_turn(player)
         self._check_no_vote()
         if self.phase is Phase.CHOOSE:
@@ -441,6 +447,8 @@ class Match:
             deadline=self.clock() + self.vote_seconds,
             votes={player: True},
         )
+        # Alone among the voters, the proposer's own vote settles it.
+        return self._settle_vote()
 
     @_syncs_idle
     def vote_end(self, player: str, end: object) -> FailedVote | None:
@@ -460,13 +468,13 @@ class Match:
         """Close a vote that ran out of time, unless it is already closed."""
         if self.vote is None or self.vote.id != vote_id:
             return None
-        for player in self.remaining_players():
+        for player in self.voters():
             self.vote.votes.setdefault(player, False)
         return self._settle_vote()
 
     def _settle_vote(self) -> FailedVote | None:
         """Close the open vote if its result can no longer change."""
-        players = len(self.remaining_players())
+        players = len(self.voters())
         needed = players // 2 + 1
         to_end = sum(self.vote.votes.values())
         pending = players - len(self.vote.votes)
@@ -479,7 +487,7 @@ class Match:
 
     def _fail_vote(self, end_votes: int, continue_votes: int) -> FailedVote:
         proposer, self.vote = self.vote.proposer, None
-        for player in self.remaining_players():
+        for player in self.voters():
             change = -1 if player == proposer else 1
             self.proposals_left[player] = min(
                 self.proposals_left[player] + change, MAX_END_PROPOSALS
@@ -545,6 +553,11 @@ class Match:
     def remaining_players(self) -> list[str]:
         """The players still in the match, in turn order."""
         return [player for player in self.turn_order if player not in self.left]
+
+    def voters(self) -> list[str]:
+        """The players still in the match who are not AI players: the only
+        ones an end vote counts."""
+        return [p for p in self.remaining_players() if p not in self.ai_players]
 
     @_syncs_idle
     def leave(self, player: str) -> FailedVote | None:
@@ -621,7 +634,7 @@ def _vote_state(match: Match, viewer: str) -> dict[str, Any]:
     return {
         "proposer": vote.proposer,
         "voted": len(vote.votes),
-        "total": len(match.remaining_players()),
+        "total": len(match.voters()),
         "secondsLeft": max(0, math.ceil(vote.deadline - match.clock())),
         "yourVote": None if own is None else "end" if own else "continue",
     }

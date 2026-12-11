@@ -1,0 +1,24 @@
+{
+  "name": "other_mover_second",
+  "description": "The same position with Ana's opponent to move: cell (2, 3) is in seat 1's live plane.",
+  "position": {
+    "board": ["B...", "....", "...A"],
+    "turnOrder": ["A", "B"],
+    "mover": "B",
+    "scores": { "A": 1, "B": 0 },
+    "leftPlayers": []
+  },
+  "expected": {
+    "shape": [24, 3, 4],
+    "planes": [
+      ["1000", "0000", "0000"], ["0000", "0000", "0001"], 0, 0, 0,
+      0, 0, 0, 0, 0,
+      ["0111", "1111", "1110"],
+      0,
+      1,
+      1, 1, 0, 0, 0,
+      0, 0.4166666666666667, 0, 0, 0,
+      0.16666666666666666
+    ]
+  }
+}

@@ -12,7 +12,7 @@ A user can only play when another person creates or joins a game, so someone alo
 - The bot's decisions come only from neural networks run with ONNX Runtime inside the backend process. Inference runs off the event loop on one thread with a time limit. The bot also waits a short minimum time before each move, so its moves do not land instantly.
 - A level table maps each difficulty to one or more AIs (distinct models of similar strength); each game picks one of them at random, which plays the whole game. Each AI has its own move-sampling settings: board symmetry randomization, opening temperature, a near-best band and temperature. Two games with the same human moves are very unlikely to repeat (a probabilistic promise).
 - In the `choose` phase, the bot uses the value head to compare the candidate Us.
-- Fallbacks: if lookahead runs out of time, the bot uses its single forward pass; if a model fails to load or run, it uses a backup network; if everything fails, it plays a random legal move, logged as an error.
+- Fallbacks: if a model fails to load or run, it uses a backup network; if everything fails, it plays a random legal move, logged as an error.
 - vs-AI games are listed in the lobby, at the bottom of the list, shown as "vs AI" with the user and the AI player, and cannot be joined. The rule is general: a game whose players still in it are exactly one user and one or more AI players counts as a game against the AI.
 - The server tells clients whether the vs-AI mode is available. The button stays hidden until trained models that passed their gate are deployed.
 

@@ -104,12 +104,11 @@ Alone against the AI, n is 1 and the proposer's own vote is a majority, so the v
 ### 10. Fallback chain
 
 ```
-lookahead too slow (Hard)        --> use the single forward pass already computed
 picked AI's model fails to run   --> backup network (named in the level table) for that decision
 backup fails too                 --> random legal move or random candidate U, logged as an error
 ```
 
-A model that fails to load at startup, or whose manifest format version the backend does not support, is logged and left out of its level; the level picks among its remaining AIs, and only a level with none left falls back to the backup. If the picked AI's model fails during a game, that decision uses the backup. If no model loads, the mode is reported as unavailable. In v1, lookahead (checking the top cells with the value head) is enabled for Hard only if spike 1 shows it fits the time limit; otherwise Hard uses one forward pass.
+A model that fails to load at startup, or whose manifest format version the backend does not support, is logged and left out of its level; the level picks among its remaining AIs, and only a level with none left falls back to the backup. If the picked AI's model fails during a game, that decision uses the backup. If no model loads, the mode is reported as unavailable. Hard uses one forward pass, like the other levels: the owner ruled out any search at play time, lookahead included, so every move comes from the network and its sampling alone (spike 1 showed a 30x30 pass takes about 2 ms, so cost was not the reason).
 
 ### 11. Availability flag
 
@@ -140,4 +139,4 @@ Unit tests use a fake model interface that returns chosen logits and values, to 
 
 ## Open Questions
 
-- Whether Hard uses lookahead: set by spike 1. The tasks include it as a conditional step.
+- ~~Whether Hard uses lookahead~~: no, by the owner's rule of no search at play time (decision 10).

@@ -1,0 +1,24 @@
+{
+  "name": "other_mover_first",
+  "description": "Ana (A) owns cell (2, 3) and moves: the cell is in seat 0's live plane.",
+  "position": {
+    "board": ["B...", "....", "...A"],
+    "turnOrder": ["A", "B"],
+    "mover": "A",
+    "scores": { "A": 1, "B": 0 },
+    "leftPlayers": []
+  },
+  "expected": {
+    "shape": [24, 3, 4],
+    "planes": [
+      ["0000", "0000", "0001"], ["1000", "0000", "0000"], 0, 0, 0,
+      0, 0, 0, 0, 0,
+      ["0111", "1111", "1110"],
+      0,
+      1,
+      1, 1, 0, 0, 0,
+      0.4166666666666667, 0, 0, 0, 0,
+      0.16666666666666666
+    ]
+  }
+}
