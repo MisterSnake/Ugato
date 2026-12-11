@@ -1,7 +1,13 @@
 import asyncio
 from typing import Any
 
-from app.games.lobby import LobbyHub, game_summary, get_lobby_hub, lobby_snapshot
+from app.games.lobby import (
+    LobbyHub,
+    game_summary,
+    get_lobby_hub,
+    is_against_ai,
+    lobby_snapshot,
+)
 from app.games.match import Match
 from app.games.models import Color, Game, Player, TimerMode
 from app.games.registry import GameRegistry
@@ -26,12 +32,16 @@ def summary(name: str) -> dict[str, object]:
         "boardWidth": 12,
         "boardHeight": 10,
         "timer": "none",
-        "players": [{"name": "Esteban", "color": "red"}],
+        "players": [{"name": "Esteban", "color": "red", "ai": False}],
     }
 
 
 def test_snapshot_of_an_empty_registry() -> None:
-    assert lobby_snapshot(GameRegistry()) == {"type": "games_list", "games": []}
+    assert lobby_snapshot(GameRegistry()) == {
+        "type": "games_list",
+        "games": [],
+        "aiAvailable": False,
+    }
 
 
 def test_snapshot_lists_the_newest_game_first() -> None:
@@ -42,6 +52,7 @@ def test_snapshot_lists_the_newest_game_first() -> None:
     assert lobby_snapshot(registry) == {
         "type": "games_list",
         "games": [summary("Duel"), summary("Partida 1")],
+        "aiAvailable": False,
     }
 
 
@@ -140,8 +151,8 @@ def test_a_started_game_lists_only_the_players_still_in_it() -> None:
     assert summary_["status"] == "playing"
     # In join order, whatever the turn order is.
     assert summary_["players"] == [
-        {"name": "Luis", "color": "green"},
-        {"name": "Ana", "color": "blue"},
+        {"name": "Luis", "color": "green", "ai": False},
+        {"name": "Ana", "color": "blue", "ai": False},
     ]
 
 
@@ -186,3 +197,42 @@ def test_games_in_progress_are_listed_newest_first() -> None:
     start(newer)
 
     assert listed_order(registry) == ["Duel", "Partida 1"]
+
+
+def test_the_snapshot_says_whether_games_against_the_ai_are_available() -> None:
+    assert lobby_snapshot(GameRegistry(), ai_available=True)["aiAvailable"] is True
+
+
+def ai_game(name: str, *ais: str, users: tuple[str, ...] = ("Esteban",)) -> Game:
+    players = [Player(name=user, color=Color.RED) for user in users]
+    players += [Player(name=ai, color=Color.BLUE, ai=True) for ai in ais]
+    game = Game(name=name, max_players=len(players), board_width=10, board_height=8, players=players)
+    names = [player.name for player in players]
+    game.match = Match(names, 10, 8, FixedOrder(*names), ai_players=ais)
+    return game
+
+
+def test_the_summary_says_which_players_are_ai_players() -> None:
+    assert game_summary(ai_game("x", "AI (Hard)"))["players"] == [
+        {"name": "Esteban", "color": "red", "ai": False},
+        {"name": "AI (Hard)", "color": "blue", "ai": True},
+    ]
+
+
+def test_one_user_and_one_or_more_ais_is_a_game_against_the_ai() -> None:
+    assert is_against_ai(ai_game("x", "AI (Medium)"))
+    assert is_against_ai(ai_game("x", "AI 1", "AI 2"))
+    assert not is_against_ai(ai_game("x", "AI (Medium)", users=("Esteban", "Ana")))
+    assert not is_against_ai(make_game("Partida 1"))
+
+
+def test_games_against_the_ai_come_last_and_newest_first() -> None:
+    registry = GameRegistry()
+    registry.add(ai_game("ai-old", "AI (Easy)"))
+    registry.add(make_game("Partida 1"))
+    duel = make_game("Duel")
+    registry.add(duel)
+    start(duel)
+    registry.add(ai_game("ai-new", "AI (Hard)"))
+
+    assert listed_order(registry) == ["Partida 1", "Duel", "ai-new", "ai-old"]
