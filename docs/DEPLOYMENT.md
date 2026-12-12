@@ -40,7 +40,7 @@ Se corre **una sola vez y antes del primer merge**: sin las variables que crea,
 el workflow falla al iniciar sesión en Azure. Correrlo de nuevo no duplica nada.
 
 1. Abre <https://shell.azure.com> y elige **Bash**.
-2. Comprueba que estás en la suscripción correcta y cámbiala si hace falta:
+1. Comprueba que estás en la suscripción correcta y cámbiala si hace falta:
 
    ```bash
    az account show --query name --output tsv
@@ -224,16 +224,13 @@ pipeline de `training/` (ver `training/README.md`).
 
 **Agregar o reemplazar los modelos.**
 
-1. Mientras `backend/.gitignore` tenga las líneas `models/*` y
-   `!models/README.md`, git ignora los modelos de esa carpeta. Bórralas la
-   primera vez que entregues modelos entrenados.
-2. Copia en `backend/models/` la tabla y los modelos que entregó el
+1. Copia en `backend/models/` la tabla y los modelos que entregó el
    entrenamiento, reemplazando los anteriores. Borra los modelos que la tabla
    nueva ya no nombra.
-3. Comprueba en local: `./.venv/Scripts/python.exe -m uvicorn app.main:app`
+2. Comprueba en local: `./.venv/Scripts/python.exe -m uvicorn app.main:app`
    desde `backend/`, y en el lobby aparece **Play vs AI**.
-4. Haz commit y merge a `main`. El deploy publica la imagen con los modelos.
-5. Comprueba en producción: abre el juego, y **Play vs AI** aparece junto a
+3. Haz commit y merge a `main`. El deploy publica la imagen con los modelos.
+4. Comprueba en producción: abre el juego, y **Play vs AI** aparece junto a
    **Create game**. En los logs (ver [Logs](#logs)) no debe haber
    `AI model ... refused`. El backend lee los modelos con la primera conexión
    después de arrancar, así que mira los logs después de abrir el juego.

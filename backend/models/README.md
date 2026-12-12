@@ -13,6 +13,7 @@ With no `levels.json`, or no usable backup model, games against the AI are off
 and the lobby hides "Play vs AI". How to add, replace or remove the models is in
 `docs/DEPLOYMENT.md`.
 
-Until the trained models are handed over, everything here but this file is
-git-ignored (`backend/.gitignore`), so a preview model can be tried locally
-without reaching production.
+The folder currently holds the preview set (`preview470`, an intermediate
+checkpoint listed under every level and as the backup, with no measured Elo).
+It is replaced by the trained set from the training pipeline, deleting
+`preview470.*`.

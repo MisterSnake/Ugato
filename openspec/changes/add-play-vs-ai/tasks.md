@@ -2,7 +2,7 @@
 
 Every implementation task follows the TDD cycle: (1) Red: write the failing test and run it to see it fail; (2) Green: write the minimal code that makes it pass; (3) Refactor: clean up with the suite green. Setup and the final checks carry no production code and say so.
 
-Depends on `add-ai-training-pipeline` for the shared encoding and sampling fixtures, the tiny random-weight test model (task 10.3) and spike 1. The trained models are only needed for group 10.
+Depends on `add-ai-training-pipeline` for the shared encoding and sampling fixtures, the tiny random-weight test model (task 10.3) and spike 1. The trained models are only needed for task 10.3; task 9.3 deploys the preview set used locally.
 
 ## 1. Setup
 
@@ -32,7 +32,7 @@ Depends on `add-ai-training-pipeline` for the shared encoding and sampling fixtu
 
 ## 6. Inference runner and fallbacks
 
-- [ ] 6.1 Off the event loop: (1) Red: with a fake model that takes 2 s, test through `TestClient` that another game's `mark_cell` gets its `game_state` while the bot is computing; (2) Green: run decisions through a single-thread executor via `asyncio`, with a time limit per decision; (3) Refactor. Verify: the test passes.
+- [x] 6.1 Off the event loop: (1) Red: with a fake model that takes 2 s, test through `TestClient` that another game's `mark_cell` gets its `game_state` while the bot is computing; (2) Green: run decisions through a single-thread executor via `asyncio`, with a time limit per decision; (3) Refactor. Verify: the test passes.
 - [x] 6.2 Fallback chain: (1) Red: test that a failure of the picked AI's model makes the bot use the backup for that decision, that when every model fails the bot plays a random legal move (or a random candidate U) and logs an error, and that a model slower than the time limit still yields a move within 5 s; (2) Green: the fallback chain; (3) Refactor. Verify: the tests pass and the error log line is checked.
 - [x] 6.3 Hard lookahead (only if spike 1 shows it fits): (1) Red: test that Hard checks its top-k cells with the value head in one batch and falls back to its single pass on timeout; (2) Green: implement it; (3) Refactor. Verify: the tests pass. If spike 1 rules it out, record that in the design and tick this task.
   - Not built: the owner ruled out any search at play time (the AI plays from the network and its sampling alone), although spike 1 shows it would fit (a 30x30 pass takes about 2 ms). Recorded in the design, decision 10.
@@ -60,12 +60,13 @@ Depends on `add-ai-training-pipeline` for the shared encoding and sampling fixtu
 
 - [x] 9.1 Image (no production code): copy a `backend/models/` folder (models, manifests, level table) into the image in `backend/Dockerfile`, with the folder allowed to be empty. Verify: an image built without models starts and reports `aiAvailable` false; one built with the test model reports true.
 - [x] 9.2 Docs: describe in `docs/DEPLOYMENT.md` how to add or replace the models and how to hide the mode by deploying without them, and add the vs-AI flow to the architecture notes in `CLAUDE.md`. Verify: following the guide, a model set can be added and removed.
+- [ ] 9.3 Preview models in production (no production code): remove the `models/*` and `!models/README.md` lines and their comment from `backend/.gitignore`, and commit the local preview set in `backend/models/` (`levels.json`, `preview470.onnx`, `preview470.json`, `preview470.README.md`). Fix `preview470.README.md`, which says "Not trained: random weights" and gives Elo 0 although it comes from `ckpt_00470`, so it describes the checkpoint as it is. Update step 1 of "Agregar o reemplazar los modelos" in `docs/DEPLOYMENT.md` (the ignore lines no longer exist) and the last paragraph of `backend/models/README.md`. Deploy. Verify: `aiAvailable` is true in production, the logs show no `AI model ... refused`, a 30x30 move at Hard arrives within the time limit, and the replica stays within 0.25 vCPU and 0.5 GiB.
 
 ## 10. Integration checks
 
 - [x] 10.1 End to end with the test model: through `TestClient`, play a full game against the AI with the tiny random-weight model, from `create_ai_game` to `game_over`, with a timer and without one. Verify: the game ends normally, and the AI never broke a rule or lost a turn.
 - [ ] 10.2 Manual check: run the dev servers, play against each level with the test model, and check the timing of the AI's moves, the choose phase, that proposing to end the game ends it at once, and that the game shows as "vs AI" at the bottom of a second browser's lobby. Verify: everything behaves as the specs describe.
-- [ ] 10.3 Trained models: add the models, manifests and level table delivered by `add-ai-training-pipeline` to `backend/models/` and deploy. Verify: `aiAvailable` is true in production, every AI of the level table is loaded, a 30x30 move arrives within the limits measured in spike 1, and the replica stays within 0.25 vCPU and 0.5 GiB with all models loaded.
+- [ ] 10.3 Trained models: replace the preview set in `backend/models/` with the models, manifests and level table delivered by `add-ai-training-pipeline`, deleting `preview470.*`, and deploy. Verify: `aiAvailable` is true in production, every AI of the level table is loaded, a 30x30 move arrives within the limits measured in spike 1, and the replica stays within 0.25 vCPU and 0.5 GiB with all models loaded.
 
 ## Workflow follow-up
 

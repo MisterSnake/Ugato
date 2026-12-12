@@ -121,6 +121,13 @@ The server includes `aiAvailable` (true when at least the backup model loaded) i
 
 Unit tests use a fake model interface that returns chosen logits and values, to test sampling, the band, symmetry mapping, the choose phase and fallbacks. Integration tests use a tiny random-weight ONNX network checked into the test fixtures, and drive a full vs-AI game through `TestClient`. Frontend tests use `FakeWebSocket` as usual.
 
+### 13. Interim preview model set
+
+Production first ships the model set already used locally: one model, `preview470` (checkpoint `ckpt_00470`), listed under every level and as the backup. The levels differ only through the sampling settings in `levels.json` (Easy: band 0, temperature 1; Medium: band 0.5, temperature 0.5; Hard: band 0.95, temperature 0), and `elo` is null. The files are committed: the `backend/.gitignore` lines `models/*` and `!models/README.md` are removed, together with their comment saying that a preview must never reach production. The trained set from `add-ai-training-pipeline` replaces the preview set later, through the same folder.
+
+- *Why:* the mode can be used and checked in production (memory, cold start, move timing on 0.25 vCPU) before training finishes.
+- *Trade-off:* the levels are not calibrated to Elo ranges, and every level plays at the strength of the preview checkpoint.
+
 ## Risks / Trade-offs
 
 - [Inference is slower than expected on 0.25 vCPU, especially 30x30 with several games at once] → one thread, a time limit and a fallback; spike 1 sizes the network; several bot moves at the same moment are queued in a single-thread executor so they never compete for the CPU.
@@ -130,12 +137,14 @@ Unit tests use a fake model interface that returns chosen logits and values, to 
 - [The internal id of a vs-AI game is visible in `games_list`] → it cannot be joined (`game_in_progress`), cannot be typed as a game name, and the client never shows it; tests cover all three.
 - [Lobby updates grow with solo play: every vs-AI game sends a `games_list` when it starts and ends] → same cost as any other game; the list is small.
 - [Every deployment ends games in progress, vs-AI games included] → same as today; nothing new.
+- [The preview AI is weak and its levels are not calibrated] → the trained set replaces it (task 10.3); deploying without models hides the mode.
 
 ## Migration Plan
 
 1. Deploy the code with no models: `aiAvailable` is false and the mode is hidden.
-2. Add the models, manifests and level table from `add-ai-training-pipeline` to the backend image and deploy: the mode appears.
-3. Rollback: redeploy the previous commit, or deploy without models to hide the mode.
+2. Commit the local preview set (decision 13) and deploy: the mode appears.
+3. Replace the preview set with the models, manifests and level table from `add-ai-training-pipeline`, and deploy.
+4. Rollback: redeploy the previous commit, or deploy without models to hide the mode.
 
 ## Open Questions
 

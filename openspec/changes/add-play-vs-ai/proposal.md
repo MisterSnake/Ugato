@@ -14,7 +14,7 @@ A user can only play when another person creates or joins a game, so someone alo
 - In the `choose` phase, the bot uses the value head to compare the candidate Us.
 - Fallbacks: if a model fails to load or run, it uses a backup network; if everything fails, it plays a random legal move, logged as an error.
 - vs-AI games are listed in the lobby, at the bottom of the list, shown as "vs AI" with the user and the AI player, and cannot be joined. The rule is general: a game whose players still in it are exactly one user and one or more AI players counts as a game against the AI.
-- The server tells clients whether the vs-AI mode is available. The button stays hidden until trained models that passed their gate are deployed.
+- The server tells clients whether the vs-AI mode is available. The button shows once a usable model set is deployed. The first set is the preview set already used locally: `preview470` for every level and the backup, with the levels differing only in their sampling settings. The trained models from `add-ai-training-pipeline` replace it once they pass their gate.
 
 ## Capabilities
 
@@ -30,8 +30,8 @@ A user can only play when another person creates or joins a game, so someone alo
 
 - Backend: a new bot module (encoding, inference, sampling, level table, fallbacks), changes to `ws.py`, `rooms.py`, `registry.py` and fanout for a seat without a connection, and validation of `create_ai_game` in `validation.py`.
 - Frontend: home screen button, "vs AI" lobby rows, a vs-AI form, validation mirrored in `validation.ts`, and the `App.tsx` flow from the form straight to the game screen.
-- New backend dependency: `onnxruntime` (about 28 MB, with Python 3.14 wheels). The ONNX models (about 0.5 MB each), their manifests and the level table go into the backend image (`backend/Dockerfile`).
+- New backend dependency: `onnxruntime` (about 28 MB, with Python 3.14 wheels). The ONNX models (about 0.5 MB each), their manifests and the level table go into the backend image (`backend/Dockerfile`). The image is built from the repository, so the model files are committed: the exclusion of `backend/models/` in `backend/.gitignore` is removed.
 - Backend `match.py`: vote counting, attempts and the vote state leave AI players out.
 - Protocol: new `create_ai_game` message, availability flag and `ai` flag on each player of a game summary, documented in `backend/README.md`.
 - Production stays within the free grant: same container (0.25 vCPU, 0.5 GiB), one replica. More solo play means more active replica time, which counts against the free grant.
-- Until `add-ai-training-pipeline` delivers models, the code is tested with a random-weight ONNX network and the mode stays hidden.
+- Until `add-ai-training-pipeline` delivers trained models, the code is tested with a random-weight ONNX network, and production runs the preview set (`preview470`), whose levels are not calibrated to Elo ranges.
