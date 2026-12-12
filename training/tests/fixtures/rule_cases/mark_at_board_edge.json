@@ -1,0 +1,20 @@
+{
+  "name": "mark_at_board_edge",
+  "description": "A mark in the corner completes a U against the edges; a shape is never wrapped around an edge.",
+  "players": ["R", "B"],
+  "scores": { "R": 0, "B": 0 },
+  "board": ["..RR", "B..R", "R.R."],
+  "steps": [
+    {
+      "action": { "mark": [2, 3] },
+      "expect": {
+        "board": ["..rr", "B..r", "R.rr"],
+        "phase": "mark",
+        "candidates": [],
+        "scores": { "R": 1, "B": 0 },
+        "gameOver": false,
+        "currentPlayer": "B"
+      }
+    }
+  ]
+}

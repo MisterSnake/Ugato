@@ -129,3 +129,15 @@ export function StarIcon(props: IconProps) {
     </Icon>
   )
 }
+
+/** A chip: the AI. */
+export function CpuIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path
+        fillRule="evenodd"
+        d="M8 1h2v3h4V1h2v3h1a3 3 0 0 1 3 3v1h3v2h-3v4h3v2h-3v1a3 3 0 0 1-3 3h-1v3h-2v-3h-4v3H8v-3H7a3 3 0 0 1-3-3v-1H1v-2h3v-4H1V8h3V7a3 3 0 0 1 3-3h1Zm1 5a3 3 0 0 0-3 3v6a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V9a3 3 0 0 0-3-3Zm0 3h6v6H9Z"
+      />
+    </Icon>
+  )
+}

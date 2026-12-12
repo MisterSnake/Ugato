@@ -21,6 +21,17 @@ export interface CreateGameRequest {
   timer: TimerMode
 }
 
+export type Difficulty = 'easy' | 'medium' | 'hard'
+
+export interface CreateAIGameRequest {
+  username: string
+  color: Color
+  difficulty: Difficulty
+  boardWidth: number
+  boardHeight: number
+  timer: TimerMode
+}
+
 export interface JoinGameRequest {
   gameName: string
   username: string
@@ -32,6 +43,8 @@ export type Role = 'host' | 'player'
 export interface Player {
   name: string
   color: Color
+  /** An AI player, played by the server. */
+  ai?: boolean
 }
 
 export type GameStatus = 'waiting' | 'playing'
@@ -148,6 +161,8 @@ export interface LobbyState {
    */
   reason?: 'idle' | 'removed' | 'wait_expired'
   games: GameSummary[]
+  /** Whether the server can start games against the AI. */
+  aiAvailable?: boolean
 }
 
 export type ErrorField =
@@ -157,6 +172,7 @@ export type ErrorField =
   | 'maxPlayers'
   | 'board'
   | 'timer'
+  | 'difficulty'
 
 export type ErrorCode =
   | 'invalid_username'
@@ -166,6 +182,8 @@ export type ErrorCode =
   | 'invalid_max_players'
   | 'invalid_board'
   | 'invalid_timer'
+  | 'invalid_difficulty'
+  | 'ai_unavailable'
   | 'game_not_found'
   | 'game_full'
   | 'username_taken'
@@ -202,8 +220,9 @@ export type ServerMessage =
   | { type: 'game_left' }
   | { type: 'game_updated'; game: GameSummary }
   | { type: 'game_closed' }
-  | { type: 'games_list'; games: GameSummary[] }
-  | { type: 'game_started'; state: GameState }
+  | { type: 'games_list'; games: GameSummary[]; aiAvailable?: boolean }
+  // `game` comes only in a game against the AI, which has no game_created.
+  | { type: 'game_started'; state: GameState; game?: GameSummary }
   | { type: 'game_state'; state: GameState }
   | ({ type: 'vote_failed' } & VoteFailed)
   | ({ type: 'turn_timed_out' } & TurnTimedOut)

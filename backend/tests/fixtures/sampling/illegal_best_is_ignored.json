@@ -1,0 +1,8 @@
+{
+  "name": "illegal_best_is_ignored",
+  "description": "The highest probability is on a taken cell: the band is measured from the best legal move.",
+  "probabilities": [0.6, 0.25, 0.15, 0.0],
+  "legal": [false, true, true, true],
+  "band": 0.5,
+  "kept": [1, 2]
+}

@@ -1,0 +1,31 @@
+{
+  "name": "mark_without_u",
+  "description": "A mark that completes no U only takes the cell and passes the turn.",
+  "players": ["R", "B"],
+  "scores": { "R": 0, "B": 0 },
+  "board": ["R.R.", "R...", "B..."],
+  "steps": [
+    {
+      "action": { "mark": [1, 1] },
+      "expect": {
+        "board": ["R.R.", "RR..", "B..."],
+        "phase": "mark",
+        "candidates": [],
+        "scores": { "R": 0, "B": 0 },
+        "gameOver": false,
+        "currentPlayer": "B"
+      }
+    },
+    {
+      "action": { "mark": [2, 3] },
+      "expect": {
+        "board": ["R.R.", "RR..", "B..B"],
+        "phase": "mark",
+        "candidates": [],
+        "scores": { "R": 0, "B": 0 },
+        "gameOver": false,
+        "currentPlayer": "R"
+      }
+    }
+  ]
+}

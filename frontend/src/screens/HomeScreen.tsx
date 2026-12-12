@@ -1,7 +1,8 @@
-import type { GameSummary, LobbyState } from '../game/types'
+import { isAgainstAI } from '../game/againstAI'
+import type { GameSummary, LobbyState, Player } from '../game/types'
 import { TIMER_LABELS } from '../game/validation'
 import { colorLabel } from './colorLabel'
-import { GamepadIcon, GridIcon, LockIcon } from './icons'
+import { CpuIcon, GamepadIcon, GridIcon, LockIcon } from './icons'
 
 // What the disconnected lobby says, by why the connection was closed.
 const DISCONNECTED_MESSAGES: Record<
@@ -17,6 +18,8 @@ const DISCONNECTED_MESSAGES: Record<
 interface HomeScreenProps {
   lobby: LobbyState
   onCreateGame: () => void
+  /** Opens the "Play vs AI" form. The button only shows when the mode is on. */
+  onPlayVsAI?: () => void
   onJoin: (gameName: string) => void
   onRetry: () => void
   notice?: string
@@ -25,10 +28,12 @@ interface HomeScreenProps {
 export function HomeScreen({
   lobby,
   onCreateGame,
+  onPlayVsAI,
   onJoin,
   onRetry,
   notice,
 }: HomeScreenProps) {
+  const disconnected = lobby.status !== 'ready'
   return (
     <main className="screen">
       <h1 className="logo">U Cat</h1>
@@ -37,14 +42,27 @@ export function HomeScreen({
           {notice}
         </p>
       )}
-      <button
-        type="button"
-        className="btn btn-large"
-        onClick={onCreateGame}
-        disabled={lobby.status !== 'ready'}
-      >
-        Create game
-      </button>
+      <div className="home-actions">
+        <button
+          type="button"
+          className="btn btn-large"
+          onClick={onCreateGame}
+          disabled={disconnected}
+        >
+          Create game
+        </button>
+        {/* Kept from the last games_list, so a lost connection only disables it. */}
+        {lobby.aiAvailable && (
+          <button
+            type="button"
+            className="btn btn-large"
+            onClick={onPlayVsAI}
+            disabled={disconnected}
+          >
+            Play vs AI
+          </button>
+        )}
+      </div>
       <h2 className="section-title">
         Open games
         <GridIcon />
@@ -75,10 +93,14 @@ function OpenGames({
       if (lobby.games.length === 0) return <p>No games yet. Create one!</p>
       return (
         <ul className="games">
-          {lobby.games.map((game) => (
-            // Open game names are unique, so they work as keys.
-            <GameRow key={game.name} game={game} onJoin={onJoin} />
-          ))}
+          {lobby.games.map((game) =>
+            // Game names, internal ids included, are unique, so they work as keys.
+            isAgainstAI(game) ? (
+              <AIGameRow key={game.name} game={game} />
+            ) : (
+              <GameRow key={game.name} game={game} onJoin={onJoin} />
+            ),
+          )}
         </ul>
       )
   }
@@ -126,6 +148,46 @@ function GameRow({
           Join
         </button>
       )}
+    </li>
+  )
+}
+
+function PlayerName({ player }: { player: Player }) {
+  return (
+    <dd>
+      {`${player.name} (${colorLabel(player.color)})`}
+      <span aria-hidden="true" className={`swatch color-${player.color}`} />
+    </dd>
+  )
+}
+
+// A game against the AI cannot be joined, and its name is an internal id.
+function AIGameRow({ game }: { game: GameSummary }) {
+  const user = game.players.find((player) => !player.ai)!
+  const ais = game.players.filter((player) => player.ai)
+
+  return (
+    <li className="card playing">
+      <div className="game-name">
+        <CpuIcon />
+        <strong>vs AI</strong>
+      </div>
+      <dl>
+        <dt>Player</dt>
+        <PlayerName player={user} />
+        <dt>{ais.length > 1 ? 'AIs' : 'AI'}</dt>
+        {ais.map((ai) => (
+          <PlayerName key={ai.name} player={ai} />
+        ))}
+        <dt>Board</dt>
+        <dd>{`${game.boardWidth} x ${game.boardHeight}`}</dd>
+        <dt>Timer</dt>
+        <dd>{TIMER_LABELS[game.timer]}</dd>
+      </dl>
+      <p className="in-progress">
+        In progress
+        <LockIcon />
+      </p>
     </li>
   )
 }

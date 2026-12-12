@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { TIMER_LABELS, validateDraft, validateJoinDraft } from './validation'
-import type { CreateGameDraft } from './validation'
+import {
+  DIFFICULTY_LABELS,
+  TIMER_LABELS,
+  aiName,
+  validateAIDraft,
+  validateDraft,
+  validateJoinDraft,
+} from './validation'
+import type { AIGameDraft, CreateGameDraft } from './validation'
 
 const validDraft: CreateGameDraft = {
   username: 'Esteban',
@@ -129,6 +136,89 @@ describe('validateJoinDraft', () => {
     expect('errors' in result && Object.keys(result.errors)).toEqual([
       'username',
       'color',
+    ])
+  })
+})
+
+describe('validateAIDraft', () => {
+  const draft: AIGameDraft = {
+    username: '  Esteban ',
+    color: 'red',
+    difficulty: 'medium',
+    boardWidth: 10,
+    boardHeight: 8,
+    timer: 'none',
+  }
+  const validateAI = (overrides: Partial<AIGameDraft>) =>
+    validateAIDraft({ ...draft, ...overrides })
+
+  it('returns the typed request with a trimmed username', () => {
+    expect(validateAI({})).toEqual({
+      request: { ...draft, username: 'Esteban' },
+    })
+  })
+
+  it('labels every difficulty, in the order they are offered', () => {
+    expect(Object.entries(DIFFICULTY_LABELS)).toEqual([
+      ['easy', 'Easy'],
+      ['medium', 'Medium'],
+      ['hard', 'Hard'],
+    ])
+  })
+
+  it('names the AI player after its difficulty', () => {
+    expect(aiName('hard')).toBe('AI (Hard)')
+  })
+
+  it.each(['easy', 'medium', 'hard'])('accepts the difficulty %s', (difficulty) => {
+    expect(validateAI({ difficulty })).toHaveProperty('request')
+  })
+
+  it.each(['', 'expert', 'toString'])('rejects the difficulty %j', (difficulty) => {
+    expect(validateAI({ difficulty })).toEqual({
+      errors: { difficulty: 'invalid_difficulty' },
+    })
+  })
+
+  it('rejects the name of the AI player, ignoring case and spaces', () => {
+    expect(validateAI({ username: ' ai (easy) ', difficulty: 'easy' })).toEqual({
+      errors: { username: 'username_taken' },
+    })
+  })
+
+  it("accepts another level's AI name", () => {
+    expect(validateAI({ username: 'AI (Easy)', difficulty: 'hard' })).toHaveProperty(
+      'request',
+    )
+  })
+
+  it('applies the board, color and timer rules of create_game', () => {
+    expect(
+      validateAI({ color: '', boardWidth: 8, boardHeight: 10, timer: 'blitz' }),
+    ).toEqual({
+      errors: {
+        color: 'invalid_color',
+        board: 'invalid_board',
+        timer: 'invalid_timer',
+      },
+    })
+  })
+
+  it('reports the errors in the order the server checks them', () => {
+    const result = validateAI({
+      username: 'Al',
+      color: '',
+      difficulty: '',
+      boardWidth: 7,
+      timer: '',
+    })
+
+    expect('errors' in result && Object.keys(result.errors)).toEqual([
+      'username',
+      'color',
+      'difficulty',
+      'board',
+      'timer',
     ])
   })
 })

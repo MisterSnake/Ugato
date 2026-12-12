@@ -22,11 +22,12 @@ game names would no longer be unique. A restart removes every game.
 
 ## Configuration
 
-Both variables are read from the environment.
+These variables are read from the environment.
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `APP_VERSION` | `dev` | The version `GET /api/health` reports. A deployed backend carries the full git commit SHA it was built from. |
+| `AI_MODELS_DIR` | `backend/models` | Folder of the AI models: `levels.json` (the level table from `training/`) and, for each model it names, `<model>.onnx` with its manifest `<model>.json`. Without a usable backup model, games against the AI are off (`aiAvailable` false). Read once, at the first connection. |
 | `ALLOWED_ORIGINS` | `http://localhost:5173` | Comma-separated origins (scheme, host and optional port, with no trailing slash) that may use the backend, both through CORS and through the WebSocket. Spaces and empty entries are ignored. Setting it replaces the default. |
 
 ## HTTP
@@ -256,12 +257,41 @@ counter of 60 seconds, kept by the server and never sent to anyone.
   proposer leaves, the vote is cancelled (no `vote_failed`) and the turn passes.
   If only one player is left, the game ends with reason `last_player`.
 
+### Games against the AI
+
+- **Starting**: `create_ai_game` starts a 1 vs 1 game against an AI player at
+  once: the user's next message is `game_started`, with no `game_created`, no
+  waiting room and no wait alert. This `game_started` also carries `game`, the
+  game's summary (as in `game_created`), which gives the AI player's color. The turn order is random, and the usual
+  [preparation](#preparation) follows. Every lobby subscriber gets a
+  `games_list` when it starts and when it ends.
+- **The AI player**: named after its difficulty (`AI (Easy)`, `AI (Medium)`,
+  `AI (Hard)`), with a random color other than the user's, and `ai: true` in
+  game summaries. It has no connection. It gets ready 0.5 to 1.5 seconds after
+  the start, and marks or chooses 0.5 to 1.5 seconds after its turn or choice
+  begins (later only if its model is slow; always within 5 seconds). Its
+  decisions come from a neural network picked among the level's AIs for the
+  whole game; if the model fails it uses the backup model, and if that fails
+  too, a random legal move (logged as an error).
+- **Votes**: AI players never propose or vote, start with 0 attempts and gain
+  none, and no vote counts them: the majority, `total` and the silent votes at
+  the time limit only count players who are not AI players. Alone against the
+  AI, `propose_end` passes at once and the game ends by score.
+- **Leaving**: after the preparation, `leave_game`, a closed connection or an
+  inactivity expulsion ends the game with the AI player as the winner
+  (`last_player`). A connection closed during the preparation abandons it.
+- **In the lobby**: a game whose players still in it are exactly one user and
+  one or more AI players is a game against the AI. Its `name` is an internal
+  id longer than any game name a user can choose, so it never takes a name;
+  `join_game` with it gets `game_in_progress`.
+
 ### Client to server
 
 | `type` | Fields |
 |---|---|
 | `subscribe_lobby` | none |
 | `create_game` | `username`, `color`, `gameName`, `maxPlayers` (optional, default 2), `boardWidth`, `boardHeight`, `timer` (optional, default `none`) |
+| `create_ai_game` | `username`, `color`, `difficulty` (`easy`, `medium` or `hard`), `boardWidth`, `boardHeight`, `timer` (optional, default `none`). See [Games against the AI](#games-against-the-ai). |
 | `cancel_game` | none. Only a host's game that has not started is cancelled. |
 | `join_game` | `gameName` (matched ignoring case and surrounding whitespace), `username`, `color` |
 | `leave_game` | none. Before the start only a joined player leaves; a host uses `cancel_game`. After the start any player leaves, host included, except during the [preparation](#preparation), when it gets `game_preparing`. |
@@ -288,14 +318,14 @@ Field rules:
 
 | `type` | Fields |
 |---|---|
-| `game_created` | `game`: `{name, maxPlayers, boardWidth, boardHeight, timer, status, players: [{name, color}]}`. `timer` is the game's timer mode. `status` is `waiting` or `playing`. For a game in progress, `players` lists only those still in it, in join order. |
+| `game_created` | `game`: `{name, maxPlayers, boardWidth, boardHeight, timer, status, players: [{name, color, ai}]}`. `ai` is true for an AI player. `timer` is the game's timer mode. `status` is `waiting` or `playing`. For a game in progress, `players` lists only those still in it, in join order. |
 | `game_cancelled` | none. Also sent when there was no game to cancel. |
 | `game_joined` | `game`: same fields as in `game_created`. `players` is in join order, host first. |
 | `game_left` | none. Also sent when the connection had not joined a game. |
 | `game_updated` | `game`: same fields as in `game_created`, after a player joined or left |
 | `game_closed` | none. The host cancelled or disconnected before the start, or left a wait alert unanswered; this connection is no longer in a game. |
-| `games_list` | `games`: list of games, each with the same fields as `game` in `game_created`. Waiting games come first, then games in progress; each group is newest first. |
-| `game_started` | `state`: see [Game state](#game-state) |
+| `games_list` | `games`: list of games, each with the same fields as `game` in `game_created`. Waiting games come first, then games in progress, then [games against the AI](#games-against-the-ai) whatever their status; each group is newest first. `aiAvailable`: whether `create_ai_game` can start a game. |
+| `game_started` | `state`: see [Game state](#game-state). For a game against the AI, also `game`: same fields as in `game_created`. |
 | `game_state` | `state`: see [Game state](#game-state). Sent after a move, a proposal or a vote, after a vote failed, after a player left or was expelled, after a clock ran out, after a player got ready and when play begins. |
 | `vote_failed` | `proposer`, `endVotes`, `continueVotes`. A vote to end failed; a `game_state` follows. |
 | `turn_timed_out` | `player`: who ran out of time and lost the turn. A `game_state` follows. |
@@ -338,7 +368,7 @@ The `vote` object differs per recipient only in `yourVote`:
 |---|---|
 | `proposer` | who proposed ending the game |
 | `voted` | how many players have voted, the proposer included |
-| `total` | how many players are still in the game |
+| `total` | how many players who are not AI players are still in the game |
 | `secondsLeft` | whole seconds left, rounded up |
 | `yourVote` | `end`, `continue` or `null` if this player has not voted |
 
@@ -359,6 +389,9 @@ request. `already_in_game` is always checked first.
 
 - `create_game`: `invalid_username`, `invalid_color`, `invalid_game_name`,
   `invalid_max_players`, `invalid_board`, `invalid_timer`, then `name_taken`.
+- `create_ai_game`: `ai_unavailable`, `invalid_username`, `invalid_color`,
+  `invalid_difficulty`, `invalid_board`, `invalid_timer`, then
+  `username_taken` (the username is the AI player's name, ignoring case).
 - `join_game`: `invalid_username`, `invalid_color`, `game_not_found`,
   `game_in_progress`, `game_full`, `username_taken`, then `color_taken`. A
   missing or non-text `gameName` is reported as `game_not_found`.
@@ -382,11 +415,13 @@ request. `already_in_game` is always checked first.
 | `invalid_max_players` | `maxPlayers` | Max players is outside 2-5 |
 | `invalid_board` | `board` | Board size is out of range or height > width |
 | `invalid_timer` | `timer` | Timer is not one of the four modes |
+| `invalid_difficulty` | `difficulty` | Difficulty is missing or not `easy`, `medium` or `hard` |
+| `ai_unavailable` | none | No AI model is loaded, so games against the AI are off |
 | `name_taken` | `gameName` | Another game already uses this name |
 | `game_not_found` | `gameName` | No game has this name |
 | `game_in_progress` | `gameName` | The game has already started |
 | `game_full` | `gameName` | The game already has `maxPlayers` players |
-| `username_taken` | `username` | A player in that game uses this name, ignoring case |
+| `username_taken` | `username` | A player in that game uses this name, ignoring case (for `create_ai_game`, the AI player's name) |
 | `color_taken` | `color` | A player in that game uses this color |
 | `game_not_started` | none | This connection is not in a started game |
 | `game_preparing` | none | The game is in its preparation and play has not begun |

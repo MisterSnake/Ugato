@@ -1,0 +1,34 @@
+{
+  "name": "two_candidates_choose_first",
+  "description": "A mark completes two Us: the turn stays in the choose phase with both candidates in the server's order, then the first one is chosen.",
+  "players": ["R", "B"],
+  "scores": { "R": 0, "B": 0 },
+  "board": ["R.R.R", "RR.RR", "....."],
+  "steps": [
+    {
+      "action": { "mark": [1, 2] },
+      "expect": {
+        "board": ["R.R.R", "RRRRR", "....."],
+        "phase": "choose",
+        "candidates": [
+          [[0, 2], [0, 4], [1, 2], [1, 3], [1, 4]],
+          [[0, 0], [0, 2], [1, 0], [1, 1], [1, 2]]
+        ],
+        "scores": { "R": 0, "B": 0 },
+        "gameOver": false,
+        "currentPlayer": "R"
+      }
+    },
+    {
+      "action": { "choose": 0 },
+      "expect": {
+        "board": ["R.r.r", "RRrrr", "....."],
+        "phase": "mark",
+        "candidates": [],
+        "scores": { "R": 1, "B": 0 },
+        "gameOver": false,
+        "currentPlayer": "B"
+      }
+    }
+  ]
+}

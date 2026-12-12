@@ -1,0 +1,24 @@
+{
+  "name": "three_players_rotated",
+  "description": "Three players with the second in the turn order to move: seats follow the turn order from the mover, and seats 3 and 4 are unused.",
+  "position": {
+    "board": ["ABC.", "....", "...."],
+    "turnOrder": ["A", "B", "C"],
+    "mover": "B",
+    "scores": { "A": 1, "B": 2, "C": 3 },
+    "leftPlayers": []
+  },
+  "expected": {
+    "shape": [24, 3, 4],
+    "planes": [
+      ["0100", "0000", "0000"], ["0010", "0000", "0000"], ["1000", "0000", "0000"], 0, 0,
+      0, 0, 0, 0, 0,
+      ["0001", "1111", "1111"],
+      0,
+      1,
+      1, 1, 1, 0, 0,
+      0.8333333333333334, 1.25, 0.4166666666666667, 0, 0,
+      0.25
+    ]
+  }
+}

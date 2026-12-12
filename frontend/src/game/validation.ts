@@ -2,7 +2,9 @@
 import { COLORS } from './types'
 import type {
   Color,
+  CreateAIGameRequest,
   CreateGameRequest,
+  Difficulty,
   ErrorCode,
   ErrorField,
   JoinGameRequest,
@@ -22,6 +24,18 @@ export const TIMER_LABELS: Record<TimerMode, string> = {
   slow: 'Slow 60-15',
   normal: 'Normal 30-10',
   fast: 'Fast 10-5',
+}
+
+/** Every difficulty and its name on screen, in the order they are offered. */
+export const DIFFICULTY_LABELS: Record<Difficulty, string> = {
+  easy: 'Easy',
+  medium: 'Medium',
+  hard: 'Hard',
+}
+
+/** The AI player of each difficulty, whichever of its AIs plays. */
+export function aiName(difficulty: Difficulty): string {
+  return `AI (${DIFFICULTY_LABELS[difficulty]})`
 }
 
 // Same set as Python's str.isprintable: no control or separator characters,
@@ -55,6 +69,10 @@ function isColor(value: string): value is Color {
 
 function isTimerMode(value: string): value is TimerMode {
   return Object.hasOwn(TIMER_LABELS, value)
+}
+
+function isDifficulty(value: string): value is Difficulty {
+  return Object.hasOwn(DIFFICULTY_LABELS, value)
 }
 
 function isIntegerBetween(value: number, min: number, max: number): boolean {
@@ -101,6 +119,45 @@ export function validateDraft(draft: CreateGameDraft): ValidationResult {
       boardHeight,
       timer,
     },
+  }
+}
+
+export type AIGameDraft = Omit<
+  CreateAIGameRequest,
+  'color' | 'difficulty' | 'timer'
+> & { color: string; difficulty: string; timer: string }
+
+export type AIValidationResult =
+  | { request: CreateAIGameRequest }
+  | { errors: FieldErrors }
+
+export function validateAIDraft(draft: AIGameDraft): AIValidationResult {
+  const username = draft.username.trim()
+  const { color, difficulty, boardWidth, boardHeight, timer } = draft
+  const errors: FieldErrors = {}
+
+  if (!isValidName(username)) errors.username = 'invalid_username'
+  else if (
+    isDifficulty(difficulty) &&
+    username.toLowerCase() === aiName(difficulty).toLowerCase()
+  ) {
+    errors.username = 'username_taken'
+  }
+  if (!isColor(color)) errors.color = 'invalid_color'
+  if (!isDifficulty(difficulty)) errors.difficulty = 'invalid_difficulty'
+  if (!isValidBoard(boardWidth, boardHeight)) errors.board = 'invalid_board'
+  if (!isTimerMode(timer)) errors.timer = 'invalid_timer'
+
+  if (
+    Object.keys(errors).length > 0 ||
+    !isColor(color) ||
+    !isDifficulty(difficulty) ||
+    !isTimerMode(timer)
+  ) {
+    return { errors }
+  }
+  return {
+    request: { username, color, difficulty, boardWidth, boardHeight, timer },
   }
 }
 

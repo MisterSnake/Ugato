@@ -1,0 +1,34 @@
+{
+  "name": "last_mark_fills_board_two_us",
+  "description": "The last empty cell completes two Us: the choose phase comes first, then the game is over, here as a draw.",
+  "players": ["R", "B"],
+  "scores": { "R": 0, "B": 1 },
+  "board": ["RBRBRbbb", "RR.RRbRb", "BBBBBBBB"],
+  "steps": [
+    {
+      "action": { "mark": [1, 2] },
+      "expect": {
+        "board": ["RBRBRbbb", "RRRRRbRb", "BBBBBBBB"],
+        "phase": "choose",
+        "candidates": [
+          [[0, 2], [0, 4], [1, 2], [1, 3], [1, 4]],
+          [[0, 0], [0, 2], [1, 0], [1, 1], [1, 2]]
+        ],
+        "scores": { "R": 0, "B": 1 },
+        "gameOver": false,
+        "currentPlayer": "R"
+      }
+    },
+    {
+      "action": { "choose": 0 },
+      "expect": {
+        "board": ["RBrBrbbb", "RRrrrbRb", "BBBBBBBB"],
+        "phase": "mark",
+        "candidates": [],
+        "scores": { "R": 1, "B": 1 },
+        "gameOver": true,
+        "winners": ["B", "R"]
+      }
+    }
+  ]
+}

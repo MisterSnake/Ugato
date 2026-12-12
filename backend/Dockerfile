@@ -13,6 +13,9 @@ RUN useradd --system --no-create-home --uid 10001 app
 WORKDIR /app
 COPY --from=build /app/.venv ./.venv
 COPY app ./app
+# The AI models and their level table. The folder may hold no model: games
+# against the AI are then off (aiAvailable false).
+COPY models ./models
 ARG APP_VERSION=dev
 ENV APP_VERSION=$APP_VERSION \
     PATH=/app/.venv/bin:$PATH \

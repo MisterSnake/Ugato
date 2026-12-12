@@ -78,7 +78,7 @@ def test_create_game_replies_with_summary_and_stores_game(
                 "boardHeight": 10,
                 "timer": "none",
                 "status": "waiting",
-                "players": [{"name": "Esteban", "color": "red"}],
+                "players": [{"name": "Esteban", "color": "red", "ai": False}],
             },
         }
         assert registry.list() == [
@@ -262,7 +262,11 @@ def test_subscribe_to_an_empty_lobby(client: TestClient) -> None:
     with client.websocket_connect("/api/ws") as socket:
         socket.send_json({"type": "subscribe_lobby"})
 
-        assert socket.receive_json() == {"type": "games_list", "games": []}
+        assert socket.receive_json() == {
+            "type": "games_list",
+            "games": [],
+            "aiAvailable": False,
+        }
 
 
 def test_subscribe_lists_games_created_on_other_connections(
@@ -504,12 +508,14 @@ def partida(*players: tuple[str, str], max_players: int = 3) -> dict[str, Any]:
         "boardHeight": 10,
         "timer": "none",
         "status": "waiting",
-        "players": [{"name": name, "color": color} for name, color in players],
+        "players": [
+            {"name": name, "color": color, "ai": False} for name, color in players
+        ],
     }
 
 
 def listing(*games: dict[str, Any]) -> dict[str, Any]:
-    return {"type": "games_list", "games": list(games)}
+    return {"type": "games_list", "games": list(games), "aiAvailable": False}
 
 
 def test_joining_updates_the_joiner_the_room_and_the_lobby(

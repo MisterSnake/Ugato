@@ -1,0 +1,81 @@
+{
+  "easy": [
+    {
+      "model": "preview470",
+      "settings": {
+        "small": {
+          "openingMoves": 4,
+          "openingTemperature": 1.0,
+          "band": 0.0,
+          "temperature": 1.0
+        },
+        "medium": {
+          "openingMoves": 4,
+          "openingTemperature": 1.0,
+          "band": 0.0,
+          "temperature": 1.0
+        },
+        "large": {
+          "openingMoves": 4,
+          "openingTemperature": 1.0,
+          "band": 0.0,
+          "temperature": 1.0
+        }
+      },
+      "elo": null
+    }
+  ],
+  "medium": [
+    {
+      "model": "preview470",
+      "settings": {
+        "small": {
+          "openingMoves": 2,
+          "openingTemperature": 1.0,
+          "band": 0.5,
+          "temperature": 0.5
+        },
+        "medium": {
+          "openingMoves": 2,
+          "openingTemperature": 1.0,
+          "band": 0.5,
+          "temperature": 0.5
+        },
+        "large": {
+          "openingMoves": 2,
+          "openingTemperature": 1.0,
+          "band": 0.5,
+          "temperature": 0.5
+        }
+      },
+      "elo": null
+    }
+  ],
+  "hard": [
+    {
+      "model": "preview470",
+      "settings": {
+        "small": {
+          "openingMoves": 1,
+          "openingTemperature": 1.0,
+          "band": 0.95,
+          "temperature": 0.0
+        },
+        "medium": {
+          "openingMoves": 1,
+          "openingTemperature": 1.0,
+          "band": 0.95,
+          "temperature": 0.0
+        },
+        "large": {
+          "openingMoves": 1,
+          "openingTemperature": 1.0,
+          "band": 0.95,
+          "temperature": 0.0
+        }
+      },
+      "elo": null
+    }
+  ],
+  "backup": "preview470"
+}

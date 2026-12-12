@@ -10,6 +10,7 @@ mano.
 - [Paso 3: hacer pública la imagen](#hacer-publica-la-imagen) (solo si el primer deploy lo pide)
 - [Dónde ver la URL del juego](#url-del-juego)
 - [Si el despliegue falla](#si-el-despliegue-falla)
+- [Modelos de la IA](#modelos-ia)
 - [Logs](#logs)
 - [Rollback](#rollback)
 - [Desmontar todo](#desmontar)
@@ -39,7 +40,7 @@ Se corre **una sola vez y antes del primer merge**: sin las variables que crea,
 el workflow falla al iniciar sesión en Azure. Correrlo de nuevo no duplica nada.
 
 1. Abre <https://shell.azure.com> y elige **Bash**.
-2. Comprueba que estás en la suscripción correcta y cámbiala si hace falta:
+1. Comprueba que estás en la suscripción correcta y cámbiala si hace falta:
 
    ```bash
    az account show --query name --output tsv
@@ -114,12 +115,13 @@ App se pide en cada despliegue.
 ## Paso 2: merge a `main`
 
 1. En github.com, abre el pull request y espera a que pasen los checks del
-   workflow **CI** (`backend`, `frontend`, `image` e `infra`).
+   workflow **CI** (`backend`, `training`, `frontend`, `image` e `infra`).
 2. Pulsa **Merge pull request**.
 3. Sigue el despliegue en
    <https://github.com/MisterSnake/Ugato/actions/workflows/deploy.yml>.
 
-Los jobs corren en este orden: `test-backend` y `test-frontend`, luego `image`,
+Los jobs corren en este orden: `test-backend`, `test-training` y
+`test-frontend`, luego `image`,
 `infra`, `frontend` y `smoke`. `smoke` comprueba durante unos 3 minutos que el
 backend y el frontend publican el commit recién mergeado.
 
@@ -176,7 +178,8 @@ abre `https://<frontendHostname>/version.json` y
 
 ## Si el despliegue falla
 
-Mientras `test-backend` o `test-frontend` fallen, no se despliega nada. Corrige
+Mientras `test-backend`, `test-training` o `test-frontend` fallen, no se
+despliega nada. Corrige
 el código con otro pull request. Para un fallo pasajero, usa **Re-run jobs →
 Re-run failed jobs**. Si falla `frontend` o `smoke`, el backend nuevo ya puede
 estar publicado: el mensaje de `smoke` dice cuál de las dos partes no coincide.
@@ -206,6 +209,41 @@ estar publicado: el mensaje de `smoke` dice cuál de las dos partes no coincide.
   Después, **Re-run failed jobs**. Volver a correr el bootstrap recalcula el
   *subject* y reemplaza esta corrección, así que comprueba la línea `Subject:`
   que imprime.
+
+<a id="modelos-ia"></a>
+
+## Modelos de la IA
+
+El modo "Play vs AI" usa las redes de `backend/models/`, que van dentro de la
+imagen. No hay nada que configurar en Azure: los modelos se cambian con un
+commit y se publican con el push a `main`, como el resto del código.
+
+La carpeta tiene la tabla de niveles `levels.json` y, por cada modelo que la
+tabla nombra, `<modelo>.onnx` con su manifiesto `<modelo>.json`. Los produce el
+pipeline de `training/` (ver `training/README.md`).
+
+**Agregar o reemplazar los modelos.**
+
+1. Copia en `backend/models/` la tabla y los modelos que entregó el
+   entrenamiento, reemplazando los anteriores. Borra los modelos que la tabla
+   nueva ya no nombra.
+2. Comprueba en local: `./.venv/Scripts/python.exe -m uvicorn app.main:app`
+   desde `backend/`, y en el lobby aparece **Play vs AI**.
+3. Haz commit y merge a `main`. El deploy publica la imagen con los modelos.
+4. Comprueba en producción: abre el juego, y **Play vs AI** aparece junto a
+   **Create game**. En los logs (ver [Logs](#logs)) no debe haber
+   `AI model ... refused`. El backend lee los modelos con la primera conexión
+   después de arrancar, así que mira los logs después de abrir el juego.
+
+**Ocultar el modo.** Despliega sin `levels.json` (por ejemplo, borra el
+contenido de `backend/models/` salvo `README.md`). Sin tabla o sin modelo de
+respaldo (`backup`) el backend funciona igual, avisa en los logs (con la
+primera conexión) que los juegos contra la IA están apagados, y el lobby no
+muestra **Play vs AI**.
+
+Si un modelo no carga, el backend lo deja fuera de su nivel y sigue con los
+demás. Si una jugada falla, la IA usa el modelo de respaldo y, como último
+recurso, una jugada al azar, con un error en los logs.
 
 <a id="logs"></a>
 
@@ -341,5 +379,7 @@ pueden tardar un día en aparecer.
   unos segundos mientras el backend despierta.
 - **Una sola réplica.** No subas `maxReplicas` ni agregues workers: cada
   instancia tendría sus propias partidas.
+- **La IA comparte la CPU.** Las jugadas de la IA corren de a una en un hilo
+  aparte, dentro del mismo cuarto de vCPU que el resto del backend.
 - Solo la URL de la Static Web App puede abrir el juego contra el backend. No hay
   dominio propio, ambientes de staging ni previews por pull request.

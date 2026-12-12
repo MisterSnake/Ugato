@@ -498,6 +498,13 @@ fieldset.field.colors {
   text-transform: uppercase;
 }
 
+.home-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1rem;
+}
+
 .section-title {
   display: flex;
   justify-content: center;

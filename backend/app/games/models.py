@@ -33,6 +33,8 @@ class GameStatus(StrEnum):
 class Player:
     name: str
     color: Color
+    # An AI player: it has no connection, and end votes never count it.
+    ai: bool = False
 
 
 @dataclass

@@ -1,0 +1,7 @@
+{
+  "name": "forced_move",
+  "description": "One cell at 0.94 and every other under 0.05, with a band of 80% of the best: only that cell is kept.",
+  "probabilities": [0.94, 0.03, 0.02, 0.01],
+  "band": 0.8,
+  "kept": [0]
+}

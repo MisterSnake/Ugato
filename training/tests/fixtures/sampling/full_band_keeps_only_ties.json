@@ -1,0 +1,7 @@
+{
+  "name": "full_band_keeps_only_ties",
+  "description": "A band of 1 keeps only the moves tied for best.",
+  "probabilities": [0.1, 0.4, 0.4, 0.1],
+  "band": 1.0,
+  "kept": [1, 2]
+}

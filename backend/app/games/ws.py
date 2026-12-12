@@ -1,5 +1,7 @@
 import asyncio
 import json
+import logging
+import uuid
 from collections.abc import AsyncIterator, Callable, Mapping
 from dataclasses import dataclass, field
 from random import Random
@@ -7,6 +9,9 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, WebSocket, status
 
+from app.bot.driver import BotDriver, BotTiming, Move
+from app.bot.models import ModelSet, get_model_set
+from app.bot.runner import BotBrain
 from app.games import waiting
 from app.games.fanout import send_to_each
 from app.games.lobby import LobbyHub, game_summary, get_lobby_hub, lobby_snapshot
@@ -30,7 +35,7 @@ from app.games.match import (
     get_vote_seconds,
     match_state,
 )
-from app.games.models import Game, Player, TimerMode
+from app.games.models import Color, Game, Player, TimerMode
 from app.games.registry import GameRegistry, get_registry
 from app.games.rooms import GameRooms, Room, get_game_rooms
 from app.games.waiting import (
@@ -42,15 +47,21 @@ from app.games.waiting import (
 )
 from app.games.validation import (
     TIMER_MODES,
+    AI_NAMES,
     TimerSettings,
     ValidationError,
     check_can_join,
+    validate_create_ai_request,
     validate_create_request,
     validate_join_request,
 )
 from app.settings import Settings, get_settings
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
+# The prefix of a game against the AI's internal name. With the id after it,
+# the name is longer than any game name a user can choose.
+AI_GAME_PREFIX = "vs-ai-"
 
 # A clock that reached 0 is only acted on this much later, so that a move sent
 # just in time still counts.
@@ -78,10 +89,16 @@ class Timing:
     wait_alert_seconds: float = WAIT_ALERT_SECONDS
     # The preparation at the start of every game.
     preparation_seconds: float = PREPARATION_SECONDS
+    # How long the AI player of a game against the AI takes to act.
+    bot: BotTiming = field(default_factory=BotTiming)
 
 
 def get_grace_seconds() -> float:
     return GRACE_SECONDS
+
+
+def get_bot_timing() -> BotTiming:
+    return BotTiming()
 
 
 def get_timing(
@@ -95,6 +112,7 @@ def get_timing(
     wait_seconds: Annotated[float, Depends(get_wait_seconds)],
     wait_alert_seconds: Annotated[float, Depends(get_wait_alert_seconds)],
     preparation_seconds: Annotated[float, Depends(get_preparation_seconds)],
+    bot: Annotated[BotTiming, Depends(get_bot_timing)],
 ) -> Timing:
     return Timing(
         vote_seconds=vote_seconds,
@@ -105,6 +123,7 @@ def get_timing(
         wait_seconds=wait_seconds,
         wait_alert_seconds=wait_alert_seconds,
         preparation_seconds=preparation_seconds,
+        bot=bot,
     )
 
 
@@ -168,6 +187,8 @@ class Table:
     preparation_timer: asyncio.Task[None] | None = None
     # Ends each open inactivity alert, by player.
     alert_timers: dict[str, asyncio.Task[None]] = field(default_factory=dict)
+    # Plays the AI player of a game against the AI.
+    bot: BotDriver | None = None
 
     def stop_vote_timer(self) -> None:
         if self.vote_timer is not None:
@@ -257,6 +278,7 @@ class ClientSession:
         rooms: GameRooms,
         rng: Random | None = None,
         timing: Timing | None = None,
+        models: ModelSet | None = None,
     ) -> None:
         self._websocket = websocket
         self._registry = registry
@@ -264,6 +286,7 @@ class ClientSession:
         self._rooms = rooms
         self._random = rng or get_random()
         self._timing = timing or Timing()
+        self._models = models or ModelSet()
         self._role: HostRole | PlayerRole | PlayingRole | None = None
 
     @property
@@ -279,9 +302,11 @@ class ClientSession:
         match message:
             case {"type": "subscribe_lobby"}:
                 self._hub.subscribe(self._websocket)
-                await self._websocket.send_json(lobby_snapshot(self._registry))
+                await self._websocket.send_json(self._lobby())
             case {"type": "create_game"}:
                 await self._create(message)
+            case {"type": "create_ai_game"}:
+                await self._create_ai(message)
             case {"type": "join_game"}:
                 await self._join(message)
             case {"type": "cancel_game"}:
@@ -451,6 +476,40 @@ class ClientSession:
         )
         await self._broadcast_lobby()
 
+    async def _create_ai(self, message: dict[str, Any]) -> None:
+        """Start a 1 vs 1 game against the AI at once, with no waiting room."""
+        if self._role is not None:
+            await send_error(self._websocket, "already_in_game")
+            return
+        if not self._models.available:
+            await send_error(self._websocket, "ai_unavailable")
+            return
+        try:
+            request = validate_create_ai_request(message)
+        except ValidationError as error:
+            await send_error(self._websocket, error.code, error.field)
+            return
+        # The game's own random source: the AI it gets and every random
+        # choice of its AI player.
+        rng = Random(self._random.random())
+        ai = self._models.pick(request.difficulty, rng)
+        color = rng.choice([c for c in Color if c != request.player.color])
+        bot = Player(name=AI_NAMES[request.difficulty], color=color, ai=True)
+        game = Game(
+            name=AI_GAME_PREFIX + uuid.uuid4().hex,
+            max_players=2,
+            board_width=request.board_width,
+            board_height=request.board_height,
+            players=[request.player, bot],
+            timer=request.timer,
+        )
+        self._registry.add(game)
+        self._rooms.open(game, self)
+        self._role = HostRole(game)
+        brain = BotBrain(ai, self._models.backup, rng, self._timing.bot.time_limit)
+        await self._start(game, bot=(brain, rng))
+        await self._broadcast_lobby()
+
     def _sync_wait_timer(self, room: Room) -> None:
         """Make the wait timer match the room's wait. It must follow every change."""
         room.stop_wait_timer()
@@ -556,11 +615,18 @@ class ClientSession:
             await self._send_roster(game)
         await self._broadcast_lobby()
 
-    async def _start(self, game: Game, joiner: WebSocket | None = None) -> None:
-        """Start a game, full or started early by its host.
+    async def _start(
+        self,
+        game: Game,
+        joiner: WebSocket | None = None,
+        bot: tuple[BotBrain, Random] | None = None,
+    ) -> None:
+        """Start a game, full, started early by its host, or against the AI.
 
         Before `game_started`, the player who filled it, if anyone did, gets
-        `game_joined` and every other player `game_updated`.
+        `game_joined` and every other player `game_updated`; a game against
+        the AI (`bot`, its AI player's brain and random source) sends
+        `game_started` alone, with the game's summary.
         """
         room = self._rooms.room(game)
         if room is not None:
@@ -578,28 +644,43 @@ class ClientSession:
             idle_seconds=self._timing.idle_seconds,
             alert_seconds=self._timing.alert_seconds,
             preparation_seconds=self._timing.preparation_seconds,
+            ai_players=[player.name for player in game.players if player.ai],
         )
         table = Table()
+        if bot is not None:
+            brain, rng = bot
+            name = next(player.name for player in game.players if player.ai)
+            table.bot = BotDriver(
+                name,
+                brain,
+                rng,
+                lambda move: self._bot_act(game, table, name, move),
+                self._timing.bot,
+            )
         for session, player in self._rooms.seats(game):
             session.start_playing(PlayingRole(game, player, table))
         summary = game_summary(game)
         self._sync_timers(game, table)
-        await deliver(
-            table.outbox,
-            [
-                (
-                    session.websocket,
-                    {
-                        "type": "game_joined"
-                        if session.websocket is joiner
-                        else "game_updated",
-                        "game": summary,
-                    },
-                )
-                for session in self._rooms.members(game)
-            ]
-            + self._state_deliveries(game, "game_started"),
-        )
+        announcements = [
+            (
+                session.websocket,
+                {
+                    "type": "game_joined"
+                    if session.websocket is joiner
+                    else "game_updated",
+                    "game": summary,
+                },
+            )
+            for session in self._rooms.members(game)
+            if bot is None
+        ]
+        started = self._state_deliveries(game, "game_started")
+        if bot is not None:
+            # No game_created or game_joined came first, so the user learns
+            # the AI player's color from here.
+            for _, message in started:
+                message["game"] = summary
+        await deliver(table.outbox, announcements + started)
 
     def start_playing(self, role: PlayingRole) -> None:
         self._role = role
@@ -616,6 +697,17 @@ class ClientSession:
             return
         # No await from the move to the delivery, so nothing can slip in between.
         await self._publish(role.game, role.table, _vote_notice(failed))
+
+    async def _bot_act(self, game: Game, table: Table, name: str, move: Move) -> None:
+        """Play a move of the AI player, as a connection's move is played."""
+        try:
+            failed = move(game.match, name)
+        except ValidationError as error:
+            # The driver only acts when the match waits on it, so this is a bug.
+            logger.error("AI player move rejected: %s", error.code)
+            return
+        notice = _vote_notice(failed) if isinstance(failed, FailedVote) else None
+        await self._publish(game, table, notice)
 
     async def _answer_alert(self) -> None:
         """Close this player's inactivity alert. Without one, say nothing.
@@ -671,6 +763,8 @@ class ClientSession:
         self._sync_turn_timer(game, table)
         self._sync_idle_timer(game, table)
         self._sync_alert_timers(game, table)
+        if table.bot is not None:
+            table.bot.sync(game.match)
 
     def _sync_preparation_timer(self, game: Game, table: Table) -> None:
         """Keep a timer running exactly while the preparation lasts.
@@ -883,8 +977,11 @@ class ClientSession:
             if member is not self
         ]
 
+    def _lobby(self) -> dict[str, Any]:
+        return lobby_snapshot(self._registry, self._models.available)
+
     async def _broadcast_lobby(self) -> None:
-        await self._hub.broadcast(lobby_snapshot(self._registry))
+        await self._hub.broadcast(self._lobby())
 
 
 @router.websocket("/api/ws")
@@ -896,6 +993,7 @@ async def game_socket(
     rng: Annotated[Random, Depends(get_random)],
     timing: Annotated[Timing, Depends(get_timing)],
     settings: Annotated[Settings, Depends(get_settings)],
+    models: Annotated[ModelSet, Depends(get_model_set)],
 ) -> None:
     # Browsers always send Origin; a client without one could forge it anyway.
     origin = websocket.headers.get("origin")
@@ -904,7 +1002,7 @@ async def game_socket(
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
     await websocket.accept()
-    session = ClientSession(websocket, registry, hub, rooms, rng, timing)
+    session = ClientSession(websocket, registry, hub, rooms, rng, timing, models)
     try:
         async for text in iter_frames(websocket):
             await session.handle(parse_message(text))

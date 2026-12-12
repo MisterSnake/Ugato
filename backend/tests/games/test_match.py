@@ -1246,3 +1246,82 @@ def test_the_state_of_an_untimed_match_has_no_clocks() -> None:
     match, _ = voting_match()
 
     assert clock_fields(match) == ("none", None, None)
+
+
+def ai_match(*order: str, ai: tuple[str, ...] = ("AI",)) -> tuple[Match, FakeClock]:
+    """`voting_match` where the players in `ai` are AI players."""
+    clock = FakeClock()
+    match = Match(
+        order, 8, 8, FixedOrder(*order), clock=clock, vote_seconds=30, ai_players=ai
+    )
+    return begin_play(match), clock
+
+
+def test_ai_players_start_with_no_end_proposals() -> None:
+    match, _ = ai_match("R", "B", "AI")
+
+    assert match.proposals_left == {"R": 2, "B": 2, "AI": 0}
+
+
+def test_a_failed_vote_gives_ai_players_nothing() -> None:
+    match, _ = ai_match("R", "B", "AI")
+    match.propose_end("R")
+
+    failed = match.vote_end("B", False)
+
+    assert failed is not None
+    assert match.proposals_left == {"R": 1, "B": 2, "AI": 0}
+
+
+def test_an_ai_player_cannot_propose() -> None:
+    match, _ = ai_match("AI", "R")
+
+    assert_rejected(match, "no_proposals_left", lambda: match.propose_end("AI"))
+
+
+def test_the_vote_state_counts_only_players_who_are_not_ai() -> None:
+    match, _ = ai_match("R", "B", "G", "AI")
+    match.propose_end("R")
+
+    assert match_state(match, "B")["vote"]["total"] == 3
+    assert match_state(match, "B")["vote"]["voted"] == 1
+
+
+def test_ai_players_are_left_out_of_the_majority() -> None:
+    match, _ = ai_match("R", "B", "AI", "AI2", ai=("AI", "AI2"))
+    match.propose_end("R")
+
+    match.vote_end("B", True)
+
+    assert match.result == MatchResult(["R", "B", "AI", "AI2"], EndReason.VOTE)
+
+
+def test_alone_against_the_ai_a_proposal_passes_at_once() -> None:
+    match, _ = ai_match("R", "AI")
+    match.mark("R", 0, 0)
+    match.mark("AI", 5, 5)
+
+    assert match.propose_end("R") is None
+
+    assert match.vote is None
+    assert match.result == MatchResult(["R", "AI"], EndReason.VOTE)
+
+
+def test_silent_ai_players_do_not_count_at_the_time_limit() -> None:
+    match, clock = ai_match("R", "B", "AI")
+    match.propose_end("R")
+
+    failed = match.expire_vote(match.vote.id)
+
+    assert failed == FailedVote("R", end_votes=1, continue_votes=1)
+
+
+def test_a_voter_leaving_a_game_with_an_ai_player_can_settle_the_vote() -> None:
+    match, _ = ai_match("R", "B", "G", "Y", "AI")
+    match.propose_end("R")
+    match.vote_end("B", True)
+    match.vote_end("G", False)  # Y has not voted: 2 to end of 4, still open
+
+    match.leave("G")  # 2 to end of the 3 left, the AI player not counted
+
+    assert match.result is not None and match.result.reason is EndReason.VOTE

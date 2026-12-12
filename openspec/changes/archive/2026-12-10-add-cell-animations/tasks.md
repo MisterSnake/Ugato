@@ -20,11 +20,11 @@ Every task follows Red-Green-Refactor: (1) write the failing test and run `npm t
 ## 3. Animation styles (`frontend/src/index.css`)
 
 - [x] 3.1 Mark and U keyframes: (1) write a failing test that an animated cell keeps its `color-<owner>` class, gets `anim-mark` or `anim-u`, and keeps `last-move` on the marked cell, so `--player` and the last-move dot apply to it; (2) add the `::before` layer for `.cell.anim-mark` and `.cell.anim-u` (`inset: 0`, `border-radius: inherit`, `pointer-events: none`, `z-index` on the cell), the 2s `cell-mark` keyframes and the 3s `cell-u` keyframes with three fading pulses, animating only `opacity` and `box-shadow` with sizes in `--hairline`; (3) refactor. Verify: the test passes, and `npm run build` and `npm run lint` succeed.
-- [ ] 3.2 Reduced motion: add a `prefers-reduced-motion: reduce` block that sets `animation: none` on both layers and shows a steady inset highlight in `var(--player)`. CSS media queries cannot be tested in jsdom, so verify by hand: with reduced motion emulated in the browser dev tools, a mark and a U show a steady highlight that disappears after 2s and 3s.
+- [x] 3.2 Reduced motion: add a `prefers-reduced-motion: reduce` block that sets `animation: none` on both layers and shows a steady inset highlight in `var(--player)`. CSS media queries cannot be tested in jsdom, so verify by hand: with reduced motion emulated in the browser dev tools, a mark and a U show a steady highlight that disappears after 2s and 3s.
 
 ## 4. Integration check in the browser
 
-- [ ] 4.1 With the backend and `npm run dev` running and two browser windows in one game, verify by hand: both players see the 2s mark animation and the 3s fading U animation in the mover's color; with two candidate Us only the chosen one animates; no cell changes size or moves at minimum zoom, maximum zoom and in portrait; a mark during a U animation does not restart it; the winner screen appears at once after the last move.
+- [x] 4.1 With the backend and `npm run dev` running and two browser windows in one game, verify by hand: both players see the 2s mark animation and the 3s fading U animation in the mover's color; with two candidate Us only the chosen one animates; no cell changes size or moves at minimum zoom, maximum zoom and in portrait; a mark during a U animation does not restart it; the winner screen appears at once after the last move.
 - [x] 4.2 Run the full suite and build from `frontend/` (`npm test`, `npm run lint`, `npm run build`) and verify they all pass.
 
 ## Workflow follow-up

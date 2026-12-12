@@ -43,4 +43,8 @@ def test_allowed_or_missing_origin_is_accepted(
     with client.websocket_connect("/api/ws", headers=headers) as socket:
         socket.send_json({"type": "subscribe_lobby"})
 
-        assert socket.receive_json() == {"type": "games_list", "games": []}
+        assert socket.receive_json() == {
+            "type": "games_list",
+            "games": [],
+            "aiAvailable": False,
+        }

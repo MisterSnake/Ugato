@@ -1,0 +1,8 @@
+{
+  "name": "zero_band_keeps_every_legal_move",
+  "description": "A band of 0 keeps every legal move, even one with probability 0.",
+  "probabilities": [0.5, 0.3, 0.2, 0.0],
+  "legal": [true, true, false, true],
+  "band": 0.0,
+  "kept": [0, 1, 3]
+}

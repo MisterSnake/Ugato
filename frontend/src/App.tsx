@@ -3,6 +3,7 @@ import { createGameSocket } from './game/gameSocket'
 import type { GameSocket, GameSocketFactory } from './game/gameSocket'
 import { gameSocketUrl } from './game/socketUrl'
 import type {
+  CreateAIGameRequest,
   CreateGameRequest,
   GameOver,
   GameState,
@@ -24,6 +25,7 @@ import { HomeScreen } from './screens/HomeScreen'
 import { IdleAlert } from './screens/IdleAlert'
 import { InactivityAlert } from './screens/InactivityAlert'
 import { JoinGameForm } from './screens/JoinGameForm'
+import { PlayVsAIForm } from './screens/PlayVsAIForm'
 import { WaitAlert } from './screens/WaitAlert'
 import { WaitingScreen } from './screens/WaitingScreen'
 import { useIdleDisconnect } from './screens/useIdleDisconnect'
@@ -33,6 +35,8 @@ type View =
   | { screen: 'home'; notice?: string }
   // `submitting` is set from a sent create_game until the server answers it.
   | { screen: 'form'; serverError?: ServerError; submitting?: boolean }
+  // `submitting` is set from a sent create_ai_game until the server answers it.
+  | { screen: 'ai-form'; serverError?: ServerError; submitting?: boolean }
   // Only the name is kept: the game itself is always read from the live lobby.
   | { screen: 'join'; gameName: string; serverError?: ServerError }
   // `me` is the user's own name in the game.
@@ -70,6 +74,7 @@ type View =
 const IDLE_SCREENS: ReadonlySet<View['screen']> = new Set([
   'home',
   'form',
+  'ai-form',
   'join',
   'finished',
 ])
@@ -123,8 +128,9 @@ function viewAfterGameState(view: View, state: GameState): View {
 function viewAfterServerError(view: View, serverError: ServerError): View {
   switch (view.screen) {
     case 'form':
+    case 'ai-form':
       // The answer ends the submit, so the form is usable again.
-      return { screen: 'form', serverError }
+      return { screen: view.screen, serverError }
     case 'join':
       if (serverError.code === 'game_in_progress') {
         return { screen: 'home', notice: GAME_STARTED_NOTICE }
@@ -169,6 +175,7 @@ function viewAfterConnectionLoss(view: View): View {
       // Whoever created the game is just another player once it starts.
       return { screen: 'home', notice: CONNECTION_LOST_NOTICES.player }
     case 'form':
+    case 'ai-form':
     case 'join':
       return { screen: 'home' }
     case 'home':
@@ -176,6 +183,15 @@ function viewAfterConnectionLoss(view: View): View {
     case 'finished':
       return view
   }
+}
+
+// The connection state changes, but the "Play vs AI" button stays as the last
+// games_list left it: only disabled while there is no connection.
+function keepingAI(next: LobbyState) {
+  return (current: LobbyState): LobbyState => ({
+    ...next,
+    aiAvailable: current.aiAvailable,
+  })
 }
 
 // A game still flagged at load time was lost when the page was refreshed.
@@ -231,8 +247,8 @@ function App({ createSocket = createGameSocket }: AppProps) {
     const socket = createSocket(
       gameSocketUrl(import.meta.env.VITE_WS_URL, window.location),
     )
-    socket.on('games_list', (games) => {
-      setLobby({ status: 'ready', games })
+    socket.on('games_list', ({ games, aiAvailable }) => {
+      setLobby({ status: 'ready', games, aiAvailable })
       setView((current) => viewAfterLobbyUpdate(current, games))
     })
     socket.on('game_created', (game) => {
@@ -244,23 +260,29 @@ function App({ createSocket = createGameSocket }: AppProps) {
         current.screen === 'waiting' ? { ...current, game } : current,
       ),
     )
-    socket.on('game_started', (state) => {
+    socket.on('game_started', ({ state, game }) => {
       // The server can start a game before it reads the cancel_game, which it
       // then ignores. Without leaving, the host would stay seated unseen.
       if (cancelledRef.current) {
         cancelledRef.current = false
         socket.leave()
       }
-      setView((current) =>
-        current.screen === 'waiting'
-          ? {
-              screen: 'playing',
-              state,
-              players: current.game.players,
-              me: current.me,
-            }
-          : current,
-      )
+      setView((current) => {
+        if (current.screen === 'waiting') {
+          return {
+            screen: 'playing',
+            state,
+            players: current.game.players,
+            me: current.me,
+          }
+        }
+        // A game against the AI starts straight from its form, with its players.
+        if (current.screen === 'ai-form' && game) {
+          const user = game.players.find((player) => !player.ai)!
+          return { screen: 'playing', state, players: game.players, me: user.name }
+        }
+        return current
+      })
     })
     socket.on('game_state', (state) =>
       setView((current) => viewAfterGameState(current, state)),
@@ -330,11 +352,11 @@ function App({ createSocket = createGameSocket }: AppProps) {
       socketRef.current = null
       if (serverCloseRef.current) {
         // Not a lost connection: the server closed it on purpose.
-        setLobby({ ...DISCONNECTED, reason: serverCloseRef.current })
+        setLobby(keepingAI({ ...DISCONNECTED, reason: serverCloseRef.current }))
         setView({ screen: 'home' })
         return
       }
-      setLobby(DISCONNECTED)
+      setLobby(keepingAI(DISCONNECTED))
       setView(viewAfterConnectionLoss)
     })
     return socket
@@ -351,13 +373,13 @@ function App({ createSocket = createGameSocket }: AppProps) {
     socketRef.current?.close()
     socketRef.current = null
     waitingGameFlag.clear()
-    setLobby(DISCONNECTED_IDLE)
+    setLobby(keepingAI(DISCONNECTED_IDLE))
     setView({ screen: 'home' })
   }
 
   // Only ever called by the user: there is no automatic reconnection.
   function retry() {
-    setLobby(CONNECTING)
+    setLobby(keepingAI(CONNECTING))
     connect()
   }
 
@@ -366,6 +388,14 @@ function App({ createSocket = createGameSocket }: AppProps) {
     socketRef.current?.createGame(request)
     setView((current) =>
       current.screen === 'form' ? { ...current, submitting: true } : current,
+    )
+  }
+
+  function createAIGame(request: CreateAIGameRequest) {
+    // "Play vs AI" is only enabled while there is a connected socket.
+    socketRef.current?.createAIGame(request)
+    setView((current) =>
+      current.screen === 'ai-form' ? { ...current, submitting: true } : current,
     )
   }
 
@@ -454,6 +484,7 @@ function App({ createSocket = createGameSocket }: AppProps) {
             notice={view.notice}
             onRetry={retry}
             onCreateGame={() => setView({ screen: 'form' })}
+            onPlayVsAI={() => setView({ screen: 'ai-form' })}
             onJoin={(gameName) => setView({ screen: 'join', gameName })}
           />
         )
@@ -461,6 +492,15 @@ function App({ createSocket = createGameSocket }: AppProps) {
         return (
           <CreateGameForm
             onSubmit={createGame}
+            onCancel={goHome}
+            serverError={view.serverError}
+            submitting={view.submitting}
+          />
+        )
+      case 'ai-form':
+        return (
+          <PlayVsAIForm
+            onSubmit={createAIGame}
             onCancel={goHome}
             serverError={view.serverError}
             submitting={view.submitting}

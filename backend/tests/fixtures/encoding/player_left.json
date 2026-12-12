@@ -1,0 +1,24 @@
+{
+  "name": "player_left",
+  "description": "Three players, one of whom left: their cells go to plane 11 only and their seat is not present.",
+  "position": {
+    "board": ["ABC.", "c...", "...."],
+    "turnOrder": ["A", "B", "C"],
+    "mover": "A",
+    "scores": { "A": 0, "B": 0, "C": 1 },
+    "leftPlayers": ["C"]
+  },
+  "expected": {
+    "shape": [24, 3, 4],
+    "planes": [
+      ["1000", "0000", "0000"], ["0100", "0000", "0000"], 0, 0, 0,
+      0, 0, 0, 0, 0,
+      ["0001", "0111", "1111"],
+      ["0010", "1000", "0000"],
+      1,
+      1, 1, 0, 0, 0,
+      0, 0, 0.4166666666666667, 0, 0,
+      0.3333333333333333
+    ]
+  }
+}

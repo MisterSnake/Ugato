@@ -99,6 +99,42 @@ def validate_create_request(payload: Mapping[str, Any]) -> Game:
     )
 
 
+DIFFICULTIES = ("easy", "medium", "hard")
+# The AI player of each difficulty, whichever of its AIs plays.
+AI_NAMES = {"easy": "AI (Easy)", "medium": "AI (Medium)", "hard": "AI (Hard)"}
+
+
+@dataclass(frozen=True)
+class AIGameRequest:
+    player: Player
+    difficulty: str
+    board_width: int
+    board_height: int
+    timer: TimerMode
+
+
+def parse_difficulty(value: object) -> str:
+    if isinstance(value, str) and value in DIFFICULTIES:
+        return value
+    raise ValidationError("difficulty", "invalid_difficulty")
+
+
+def validate_create_ai_request(payload: Mapping[str, Any]) -> AIGameRequest:
+    """A `create_ai_game`, its rules checked in the order of their errors."""
+    username = normalize_name(payload.get("username"), "username", "invalid_username")
+    color = parse_color(payload.get("color"))
+    difficulty = parse_difficulty(payload.get("difficulty"))
+    board_width, board_height = parse_board(
+        payload.get("boardWidth"), payload.get("boardHeight")
+    )
+    timer = parse_timer(payload.get("timer", TimerMode.NONE))
+    if username.casefold() == AI_NAMES[difficulty].casefold():
+        raise ValidationError("username", "username_taken")
+    return AIGameRequest(
+        Player(name=username, color=color), difficulty, board_width, board_height, timer
+    )
+
+
 def validate_join_request(payload: Mapping[str, Any]) -> tuple[str, Player]:
     """The requested game name and the player who wants to join it.
 

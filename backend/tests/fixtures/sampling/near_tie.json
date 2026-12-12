@@ -1,0 +1,7 @@
+{
+  "name": "near_tie",
+  "description": "Three moves within 80% of the best are kept; the fourth is not.",
+  "probabilities": [0.3, 0.28, 0.25, 0.17],
+  "band": 0.8,
+  "kept": [0, 1, 2]
+}

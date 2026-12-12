@@ -4,10 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository layout
 
-Two independent apps, their deployment files and OpenSpec planning artifacts, all in one git repo at the root (no root-level build or task runner):
+Two independent apps, the offline AI training pipeline, their deployment files and OpenSpec planning artifacts, all in one git repo at the root (no root-level build or task runner):
 
 - `backend/` — FastAPI app, Python 3.14, managed with `uv` (`pyproject.toml` + `uv.lock`).
 - `frontend/` — React 19 + TypeScript + Vite 8 app, npm (`package-lock.json`).
+- `training/` — offline training pipeline of the AI opponent (PyTorch, ONNX export), Python 3.14 with `uv`, pinned to CPU-only PyTorch. Never deployed; the backend must not import it.
 - `infra/` — Bicep template of the production infrastructure (`main.bicep`).
 - `.github/workflows/` — `ci.yml` checks pull requests to `main`; `deploy.yml` deploys every push to `main`.
 - `scripts/` — `bootstrap.sh`, the one-time Azure setup, run in Azure Cloud Shell.
@@ -23,6 +24,12 @@ Run commands from inside the relevant subdirectory.
 - Run tests: `./.venv/Scripts/python.exe -m pytest -q` (Windows venv). Prefer it to `uv run pytest`: on this machine Windows App Control blocks the `pytest.exe` launcher that `uv` generates (`Failed to spawn: pytest`, `os error 4551`). `uv run python -m pytest -q` also works.
 - Single test: `./.venv/Scripts/python.exe -m pytest tests/test_health.py::test_health -q`
 - Dev server: `./.venv/Scripts/python.exe -m uvicorn app.main:app --reload` (serves on port 8000; API routes live under `/api`). Run a single worker and never pass `--workers`: the game registry lives in process memory.
+
+### Training (`cd training`)
+
+- Install: `uv sync`
+- Run tests: `uv run python -m pytest -q` (not `uv run pytest`, for the same App Control reason as the backend).
+- Single test file: `uv run python -m pytest tests/test_engine.py -q`
 
 ### Frontend (`cd frontend`)
 
@@ -45,6 +52,8 @@ Run commands from inside the relevant subdirectory.
 - Production runs as a single replica (`maxReplicas: 1`, scaling to zero when idle) on free tiers only. Every deployment ends the games in progress.
 - `frontend/src/App.tsx` is the screen state machine (home → form or join → waiting → playing → finished). Screens are in `src/screens/`. Components never use `WebSocket` directly: they go through `src/game/gameSocket.ts`, and tests inject `src/test/FakeWebSocket.ts`.
 - `frontend/src/game/validation.ts` mirrors `backend/app/games/validation.py`. The server is the source of truth, so change both together.
+- Play vs AI: `create_ai_game` starts a 1 vs 1 game at once against an AI player that has no connection. `backend/app/bot/` holds the numpy port of the `ai-model-format` encoder and sampling (checked against copies of the training fixtures in `backend/tests/fixtures/`), the ONNX Runtime models and level table, the decisions, the single-thread runner with its time limit and fallbacks (backup model, then a random move), and the driver that plays the AI's turns from `_sync_timers` in `ws.py`. AI players never vote. `frontend/src/game/againstAI.ts` mirrors the server's "game against the AI" rule.
+- AI models live in `backend/models/` (`AI_MODELS_DIR` overrides it) and ship inside the image; with no usable backup model the mode is off (`aiAvailable` false) and the lobby hides "Play vs AI". Tests never read that folder: `backend/tests/conftest.py` gives every test an empty model set, and tests that need models load the tiny ones in `backend/tests/fixtures/models/`. Adding or replacing models is in `docs/DEPLOYMENT.md`.
 - Tests in `backend/tests/` use `fastapi.testclient.TestClient` against `app.main.app` directly; no server needs to be running.
 
 ## Conventions

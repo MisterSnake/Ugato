@@ -1,0 +1,48 @@
+{
+  "formatVersion": 1,
+  "input": {
+    "name": "board",
+    "planes": [
+      "live_0",
+      "live_1",
+      "live_2",
+      "live_3",
+      "live_4",
+      "disabled_0",
+      "disabled_1",
+      "disabled_2",
+      "disabled_3",
+      "disabled_4",
+      "empty",
+      "left",
+      "on_board",
+      "present_0",
+      "present_1",
+      "present_2",
+      "present_3",
+      "present_4",
+      "score_0",
+      "score_1",
+      "score_2",
+      "score_3",
+      "score_4",
+      "fill_ratio"
+    ]
+  },
+  "outputs": {
+    "policy": "policy_logits",
+    "value": "value"
+  },
+  "maxSeats": 5,
+  "boardSizes": {
+    "min": 8,
+    "max": 30
+  },
+  "elo": {
+    "small": 0,
+    "medium": 0,
+    "large": 0
+  },
+  "checkpoint": "tiny-random-seed-1",
+  "trainingCommit": "1273724fd6926fcc2f38ab3fc2fe8c01cee98e7c"
+}

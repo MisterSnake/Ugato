@@ -27,6 +27,21 @@ jobs:
       - run: uv sync --frozen
       - run: uv run pytest -q
 
+  # CPU-only PyTorch (pinned in training/pyproject.toml), cached between runs.
+  test-training:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: training
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: training/uv.lock
+      - run: uv sync --frozen
+      - run: uv run python -m pytest -q
+
   test-frontend:
     runs-on: ubuntu-latest
     defaults:
@@ -45,7 +60,7 @@ jobs:
       - run: npm run build
 
   image:
-    needs: [test-backend, test-frontend]
+    needs: [test-backend, test-training, test-frontend]
     runs-on: ubuntu-latest
     permissions:
       contents: read
