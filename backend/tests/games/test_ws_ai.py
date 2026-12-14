@@ -19,6 +19,7 @@ from app.games.lobby import LobbyHub, get_lobby_hub
 from app.games.match import get_alert_seconds, get_idle_seconds, get_random
 from app.games.registry import GameRegistry, get_registry
 from app.games.rooms import GameRooms, get_game_rooms
+from app.games.validation import AI_NAMES
 from app.games.ws import REMOVED_FOR_INACTIVITY, get_bot_timing, get_grace_seconds
 from app.main import app
 from tests.bot.fakes import SlowModel
@@ -97,6 +98,9 @@ def of_type(kind: str) -> Callable[[dict[str, Any]], bool]:
         ({"boardWidth": 8, "boardHeight": 10}, "board", "invalid_board"),
         ({"timer": "blitz"}, "timer", "invalid_timer"),
         ({"username": " ai (easy) ", "difficulty": "easy"}, "username", "username_taken"),
+        ({"username": "AI (Very Hard)", "difficulty": "very_hard"}, "username", "username_taken"),
+        ({"difficulty": "very hard"}, "difficulty", "invalid_difficulty"),
+        ({"difficulty": "Very_Hard"}, "difficulty", "invalid_difficulty"),
         # Only the first broken rule is reported.
         ({"color": "pink", "difficulty": "expert"}, "color", "invalid_color"),
         ({"difficulty": "expert", "boardWidth": 7}, "difficulty", "invalid_difficulty"),
@@ -184,6 +188,15 @@ def test_the_ai_is_named_after_its_level_with_another_color(
         assert (user.name, user.ai) == ("Esteban", False)
         assert (ai.name, ai.ai) == ("AI (Hard)", True)
         assert ai.color != "red"
+
+
+def test_the_very_hard_ai_is_named_with_two_words(client: TestClient, setup: dict[str, Any]) -> None:
+    with client.websocket_connect("/api/ws") as socket:
+        socket.send_json(ai_message(difficulty="very_hard"))
+        socket.receive_json()
+
+        (game,) = setup["registry"].list()
+        assert [p.name for p in game.players if p.ai] == ["AI (Very Hard)"]
 
 
 def test_either_player_may_move_first(client: TestClient) -> None:
@@ -512,7 +525,7 @@ def play_to_the_end(socket: WebSocketTestSession) -> dict[str, Any]:
 
 
 @pytest.mark.parametrize("timer", ["none", "fast"])
-@pytest.mark.parametrize("difficulty", ["easy", "medium", "hard"])
+@pytest.mark.parametrize("difficulty", ["easy", "medium", "hard", "very_hard"])
 def test_a_whole_game_against_the_ai_ends_normally(
     client: TestClient, timer: str, difficulty: str
 ) -> None:
@@ -525,4 +538,4 @@ def test_a_whole_game_against_the_ai_ends_normally(
     assert over["reason"] == "board_full"
     board = np.array([[cell is not None for cell in row] for row in over["board"]])
     assert board.all()
-    assert set(over["scores"]) == {"Esteban", f"AI ({difficulty.title()})"}
+    assert set(over["scores"]) == {"Esteban", AI_NAMES[difficulty]}

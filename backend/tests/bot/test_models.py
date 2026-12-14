@@ -75,6 +75,16 @@ def test_each_level_maps_to_its_ais_with_settings_per_bucket() -> None:
     assert easy.settings_for(25, 20).temperature == 2.0
 
 
+def test_very_hard_has_its_own_ais_and_a_table_without_it_falls_back(folder: Path) -> None:
+    assert [ai.name for ai in load_model_set(MODELS).levels["very_hard"]] == ["tiny0"]
+
+    edit_json(folder / "levels.json", lambda table: table.pop("very_hard"))
+    models = load_model_set(folder)
+
+    assert models.levels["very_hard"] == []
+    assert models.pick("very_hard", Random(0)).model is models.backup
+
+
 def test_a_refused_model_is_left_out_while_the_others_stay(folder: Path) -> None:
     edit_json(folder / "tiny1.json", lambda m: m.update(formatVersion=99))
 

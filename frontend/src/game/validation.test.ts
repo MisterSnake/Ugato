@@ -163,18 +163,20 @@ describe('validateAIDraft', () => {
       ['easy', 'Easy'],
       ['medium', 'Medium'],
       ['hard', 'Hard'],
+      ['very_hard', 'Very Hard'],
     ])
   })
 
   it('names the AI player after its difficulty', () => {
     expect(aiName('hard')).toBe('AI (Hard)')
+    expect(aiName('very_hard')).toBe('AI (Very Hard)')
   })
 
-  it.each(['easy', 'medium', 'hard'])('accepts the difficulty %s', (difficulty) => {
+  it.each(['easy', 'medium', 'hard', 'very_hard'])('accepts the difficulty %s', (difficulty) => {
     expect(validateAI({ difficulty })).toHaveProperty('request')
   })
 
-  it.each(['', 'expert', 'toString'])('rejects the difficulty %j', (difficulty) => {
+  it.each(['', 'expert', 'toString', 'very hard', 'Very_Hard'])('rejects the difficulty %j', (difficulty) => {
     expect(validateAI({ difficulty })).toEqual({
       errors: { difficulty: 'invalid_difficulty' },
     })
@@ -182,6 +184,12 @@ describe('validateAIDraft', () => {
 
   it('rejects the name of the AI player, ignoring case and spaces', () => {
     expect(validateAI({ username: ' ai (easy) ', difficulty: 'easy' })).toEqual({
+      errors: { username: 'username_taken' },
+    })
+  })
+
+  it('rejects the name of the Very Hard AI', () => {
+    expect(validateAI({ username: 'ai (very hard)', difficulty: 'very_hard' })).toEqual({
       errors: { username: 'username_taken' },
     })
   })

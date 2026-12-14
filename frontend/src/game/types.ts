@@ -21,7 +21,7 @@ export interface CreateGameRequest {
   timer: TimerMode
 }
 
-export type Difficulty = 'easy' | 'medium' | 'hard'
+export type Difficulty = 'easy' | 'medium' | 'hard' | 'very_hard'
 
 export interface CreateAIGameRequest {
   username: string
