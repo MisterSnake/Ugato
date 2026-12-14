@@ -18,7 +18,7 @@ The system SHALL let a user start a game against the AI by sending `create_ai_ga
 - **THEN** the game has timer `none`
 
 ### Requirement: Fields of a game against the AI
-The system SHALL apply the `create_game` rules for `username`, `color`, `boardWidth`, `boardHeight` and `timer` to `create_ai_game`, with the same error codes. It SHALL accept `difficulty` values `easy`, `medium` and `hard` only, and SHALL reject anything else, including a missing value, with error code `invalid_difficulty` and field `difficulty`.
+The system SHALL apply the `create_game` rules for `username`, `color`, `boardWidth`, `boardHeight` and `timer` to `create_ai_game`, with the same error codes. It SHALL accept `difficulty` values `easy`, `medium`, `hard` and `very_hard` only, and SHALL reject anything else, including a missing value, with error code `invalid_difficulty` and field `difficulty`.
 
 #### Scenario: Invalid difficulty
 - **WHEN** a user sends `create_ai_game` with difficulty `expert`
@@ -49,7 +49,7 @@ While no AI model is loaded, the system SHALL reject `create_ai_game` with error
 - **THEN** the system replies `error` with code `ai_unavailable`
 
 ### Requirement: The AI player
-The AI player SHALL be named after its difficulty: "AI (Easy)", "AI (Medium)" or "AI (Hard)". Its color SHALL be chosen at random among the colors other than the user's. It SHALL have no connection, and it SHALL play as `ai-opponent` describes.
+The AI player SHALL be named after its difficulty: "AI (Easy)", "AI (Medium)", "AI (Hard)" or "AI (Very Hard)". Its color SHALL be chosen at random among the colors other than the user's. It SHALL have no connection, and it SHALL play as `ai-opponent` describes.
 
 #### Scenario: Name and color
 - **WHEN** a user with color "red" starts a game at difficulty `hard`
@@ -105,7 +105,7 @@ When the user leaves a game against the AI after its preparation, by `leave_game
 - **THEN** the game is removed
 
 ### Requirement: Play vs AI form
-The client SHALL offer a "Play vs AI" form with fields for name, the six colors, difficulty ("Easy", "Medium" preselected, "Hard"), board width/height (8 x 8 preselected) and timer ("No timer" preselected, "Slow 60-15", "Normal 30-10", "Fast 10-5"), and "Start" and "Cancel" buttons. It SHALL block submission while client-side rules fail and show server errors on the matching field. All UI text SHALL be in English.
+The client SHALL offer a "Play vs AI" form with fields for name, the six colors, difficulty ("Easy", "Medium" preselected, "Hard", "Very Hard"), board width/height (8 x 8 preselected) and timer ("No timer" preselected, "Slow 60-15", "Normal 30-10", "Fast 10-5"), and "Start" and "Cancel" buttons. It SHALL block submission while client-side rules fail and show server errors on the matching field. All UI text SHALL be in English.
 
 #### Scenario: Defaults
 - **WHEN** the user opens the "Play vs AI" form

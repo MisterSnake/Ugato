@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Produces the neural network models that play against users, offline and at no cost: it trains them by self-play under the server's exact game rules, keeps and rates checkpoints, and picks the Easy, Medium and Hard models.
+Produces the neural network models that play against users, offline and at no cost: it trains them by self-play under the server's exact game rules, keeps and rates checkpoints, and picks the Easy, Medium, Hard and Very Hard models.
 
 ## ADDED Requirements
 
@@ -128,6 +128,16 @@ The pipeline SHALL rate the uniform random player and every level candidate with
 - **WHEN** any player of the ladder other than the random player picks a move
 - **THEN** the move comes from the network's outputs and the sampling settings, with no search
 
+#### Scenario: Only neighbours play each other
+- **GIVEN** a ladder configured with pair offsets 1 and 2, over checkpoints in training order
+- **WHEN** the ladder runs
+- **THEN** each checkpoint plays, with each setting, the same setting of the next one and the one after it, plays its own other settings, and the random player plays only the first checkpoint, and every player is still rated
+
+#### Scenario: Ratings do not drift along a chain
+- **GIVEN** 24 players 100 Elo apart in which each plays only its neighbours
+- **WHEN** the ratings are computed
+- **THEN** each is within 170 Elo of its true rating: the solver runs until the ratings settle and the virtual draw against the random player is small
+
 ### Requirement: Evaluation of the network alone
 At a fixed interval of iterations, the pipeline SHALL evaluate the trained network alone, without search and with production's move-sampling settings, against fixed opponents: the uniform random player and frozen checkpoints. It SHALL play at least 100 games per board-size bucket (small, medium and large), including rectangular boards, and record the results per bucket with the run's progress. The opponents SHALL stay the same for the whole run.
 
@@ -140,12 +150,25 @@ At a fixed interval of iterations, the pipeline SHALL evaluate the trained netwo
 - **WHEN** the two evaluations are compared
 - **THEN** both played the same opponents on the same board sizes
 
-### Requirement: Three difficulty levels with measured gaps
-The pipeline SHALL give each of Easy, Medium and Hard a target Elo per board-size bucket, about 200 Elo apart and rising from Easy to Hard. A level's Elo range SHALL be its target plus or minus a margin smaller than half the gap, so ranges never overlap. It SHALL output a level table that lists each level's AIs.
+### Requirement: Four difficulty levels with measured gaps
+The pipeline SHALL give each of Easy, Medium, Hard and Very Hard a target Elo per board-size bucket, a configured gap apart (about 200 Elo, or a fraction of each bucket's best rating) and rising from Easy to Very Hard. A level's Elo range SHALL be its target plus or minus a margin smaller than half the gap, so ranges never overlap. It SHALL output a level table that lists each level's AIs.
 
 #### Scenario: Levels are ordered in every bucket
 - **WHEN** the level table is produced
-- **THEN** in each of the small, medium and large buckets, every Hard AI is rated above every Medium AI, and every Medium AI above every Easy AI
+- **THEN** in each of the small, medium and large buckets, every Very Hard AI is rated above every Hard AI, every Hard AI above every Medium AI, and every Medium AI above every Easy AI
+
+#### Scenario: Spacing relative to each bucket's best rating
+- **GIVEN** buckets whose Elo scales stretch differently (large boards four times as fast as small ones) and a gap of 10% of the best rating
+- **WHEN** the level table is produced
+- **THEN** a checkpoint 10% below the best on every bucket fills each level, where a fixed 200 Elo gap would leave Hard and Easy empty
+
+#### Scenario: Every level plays with noise
+- **WHEN** the level table is produced
+- **THEN** every AI of every level, Very Hard included, has sampling settings with noise (a band below 1 or a temperature above 0 after the opening), so no AI always plays its top-ranked move
+
+#### Scenario: Noise stays among the best moves
+- **WHEN** the level table is produced
+- **THEN** every setting of every AI has a band of at least 0.4 (a move is played only if its probability is at least 40% of the best move's), and the table is refused if no sampling setting of the ladder meets it
 
 #### Scenario: Ranges do not overlap
 - **GIVEN** targets 200 Elo apart in a bucket
@@ -157,7 +180,7 @@ Each level SHALL have one or more AIs, up to a configured maximum per level. Eve
 
 #### Scenario: Level table contents
 - **WHEN** the level table is produced
-- **THEN** each of `easy`, `medium` and `hard` lists one or more AIs, and each AI names a model file and, for each bucket, its opening temperature, opening length, near-best band and temperature
+- **THEN** each of `easy`, `medium`, `hard` and `very_hard` lists one or more AIs, and each AI names a model file and, for each bucket, its opening temperature, opening length, near-best band and temperature
 
 #### Scenario: Candidate outside the range
 - **GIVEN** a checkpoint rated inside Medium's range on small and medium boards but below it on large boards, even after tuning its settings

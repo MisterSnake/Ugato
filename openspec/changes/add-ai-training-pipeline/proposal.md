@@ -14,7 +14,7 @@ Players can only play against other people, so a user alone has no game. A train
 - Self-play includes games against weak and earlier opponents (the random player, earlier checkpoints), so the network learns to answer the unusual moves weak players make; only the network's own moves become training targets.
 - Checkpoints kept along the way, checkpoint and replay buffer saved so a session can resume the previous one, and a gate: a new checkpoint becomes the best only if it beats the current best, both playing with the network alone as production does.
 - An evaluation suite that regularly measures the network alone, as production plays, against fixed opponents on small, medium and large boards.
-- An Elo ladder per board-size bucket, anchored on a uniform random player at 0, measured with the same move-sampling settings production will use. It is used to pick the Easy, Medium and Hard models.
+- An Elo ladder per board-size bucket, anchored on a uniform random player at 0, measured with the same move-sampling settings production will use. It is used to pick the Easy, Medium, Hard and Very Hard models.
 - Export of the chosen checkpoints to ONNX, each with a manifest that states the model format version, the input planes, the outputs and the board sizes it was trained on.
 - A spike before the full training run: the inference time and memory of an exported network on 0.25 vCPU / 0.5 GiB.
 - Pull-request checks and the deployment from `main` also run the `training/` tests.
