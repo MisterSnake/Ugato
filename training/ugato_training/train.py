@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 
 from ugato_training.config import from_dict, override
+from ugato_training.keep_awake import keep_awake
 from ugato_training.run import Run, RunConfig
 
 
@@ -60,7 +61,8 @@ def main(argv: list[str] | None = None) -> None:
             settings["device"] = args.device
         run = Run.start(from_dict(RunConfig, settings), args.output)
     deadline = None if args.max_hours is None else started + args.max_hours * 3600
-    run.run(args.iterations, deadline=deadline)
+    with keep_awake():
+        run.run(args.iterations, deadline=deadline)
     print(f"run at iteration {run.iteration}, stage {run.stage}, best from {run.best_iteration}")
 
 
