@@ -405,7 +405,7 @@ When the connection is lost or the page is reloaded during play, the client SHAL
 - **THEN** the user does not see "Connection lost, you left the game"
 
 ### Requirement: End-vote attempts
-Each player SHALL start the game with 2 attempts to propose ending it. Proposing SHALL need at least 1 attempt. When a vote fails, its proposer SHALL lose 1 attempt and every other player still in the game SHALL gain 1, never going above 2. A vote that ends the game or is cancelled SHALL change no attempts.
+Each player who is not an AI player SHALL start the game with 2 attempts to propose ending it; AI players SHALL have 0. Proposing SHALL need at least 1 attempt. When a vote fails, its proposer SHALL lose 1 attempt and every other player still in the game who is not an AI player SHALL gain 1, never going above 2. A vote that ends the game or is cancelled SHALL change no attempts.
 
 #### Scenario: Attempts at the start
 - **WHEN** a game starts
@@ -425,6 +425,15 @@ Each player SHALL start the game with 2 attempts to propose ending it. Proposing
 - **GIVEN** Esteban has 0 attempts left and Ana has 2
 - **WHEN** a vote proposed by Ana fails
 - **THEN** Esteban has 1 attempt left
+
+#### Scenario: AI players have no attempts
+- **WHEN** a game with an AI player starts
+- **THEN** the AI player has 0 attempts left and every other player has 2
+
+#### Scenario: A failed vote gives AI players nothing
+- **GIVEN** Esteban, Ana and an AI player are playing, and Esteban has 2 attempts
+- **WHEN** a vote proposed by Esteban fails
+- **THEN** the AI player still has 0 attempts
 
 ### Requirement: Propose ending the game
 On their turn, in the `mark` phase and with no vote open, a player SHALL propose ending the game by sending `propose_end`. The system SHALL open a vote with that player as proposer, counting them as a vote to end, and send `game_state` to every player still in the game.
@@ -463,7 +472,7 @@ The system SHALL reject a `propose_end` without changing the game, replying `err
 - **THEN** Esteban receives `error` with code `game_preparing` and no vote is open
 
 ### Requirement: Open vote in the game state
-The `vote` of the game state SHALL carry its proposer, how many players have voted (the proposer included), how many players are still in the game, the whole seconds left, and the viewer's own vote (`end`, `continue` or null). It SHALL NOT reveal the other players' votes.
+The `vote` of the game state SHALL carry its proposer, how many players have voted (the proposer included), how many players who are not AI players are still in the game, the whole seconds left, and the viewer's own vote (`end`, `continue` or null). It SHALL NOT reveal the other players' votes.
 
 #### Scenario: Each player sees their own vote
 - **GIVEN** Esteban, Ana and Luis are playing and Esteban proposed ending the game
@@ -475,13 +484,23 @@ The `vote` of the game state SHALL carry its proposer, how many players have vot
 - **WHEN** Luis receives `game_state`
 - **THEN** it shows 2 of 3 voted and does not say what Ana voted
 
+#### Scenario: AI players not counted
+- **GIVEN** Esteban, Ana, Luis and an AI player are playing and Esteban proposed ending the game
+- **WHEN** Ana receives `game_state`
+- **THEN** it shows 1 of 3 voted
+
 ### Requirement: Voting
-While a vote is open, every player still in the game other than the proposer SHALL vote once by sending `vote_end` with `end` set to `true` (end the game) or `false` (keep playing). A vote SHALL NOT be changed. After each accepted vote the system SHALL send `game_state` to every player still in the game, unless the vote settles.
+While a vote is open, every player still in the game other than the proposer and other than AI players SHALL vote once by sending `vote_end` with `end` set to `true` (end the game) or `false` (keep playing). AI players SHALL NOT vote. A vote SHALL NOT be changed. After each accepted vote the system SHALL send `game_state` to every player still in the game, unless the vote settles.
 
 #### Scenario: A player votes
 - **GIVEN** Esteban, Ana, Luis and Marta are playing and Esteban proposed ending the game
 - **WHEN** Ana sends `vote_end` with `end` false
 - **THEN** every player receives `game_state` showing 2 of 4 players have voted, and the vote is still open
+
+#### Scenario: AI player does not vote
+- **GIVEN** Esteban, Ana and an AI player are playing and Esteban proposed ending the game
+- **WHEN** the vote stays open for 10 seconds without Ana voting
+- **THEN** no vote from the AI player is recorded
 
 ### Requirement: Vote errors
 The system SHALL reject a `vote_end` without changing the game, replying `error` with the first matching code in this order: `game_not_started`, `no_vote_pending` (no vote is open), `proposer_cannot_vote`, `already_voted`, then `invalid_vote` (`end` is missing or not a boolean).
@@ -507,7 +526,7 @@ The system SHALL reject a `vote_end` without changing the game, replying `error`
 - **THEN** Ana receives `error` with code `invalid_vote`
 
 ### Requirement: Settling a vote
-A vote SHALL pass when the votes to end are a strict majority of the players still in the game, that is at least floor(n / 2) + 1 of n. It SHALL fail on a tie or a majority to keep playing. The system SHALL settle the vote as soon as its result can no longer change, without waiting for the remaining votes.
+A vote SHALL pass when the votes to end are a strict majority of the players still in the game who are not AI players, that is at least floor(n / 2) + 1 of those n players. It SHALL fail on a tie or a majority to keep playing. The system SHALL settle the vote as soon as its result can no longer change, without waiting for the remaining votes.
 
 #### Scenario: Majority ends the game
 - **GIVEN** Esteban, Ana and Luis are playing and Esteban proposed ending the game
@@ -529,8 +548,18 @@ A vote SHALL pass when the votes to end are a strict majority of the players sti
 - **WHEN** Ana and Luis vote to keep playing
 - **THEN** the vote fails at once, before Marta votes
 
+#### Scenario: AI players left out of the majority
+- **GIVEN** Esteban, Ana and two AI players are playing and Esteban proposed ending the game
+- **WHEN** Ana votes to end
+- **THEN** the vote passes with 2 of 2 votes to end
+
+#### Scenario: Alone against the AI
+- **GIVEN** Esteban is playing against one AI player
+- **WHEN** Esteban proposes ending the game
+- **THEN** the vote passes at once with 1 of 1 votes to end, and the game ends as a passed vote does
+
 ### Requirement: Vote time limit
-A vote SHALL close 30 seconds after it was proposed if it has not settled. Players who have not voted by then SHALL count as votes to keep playing, and the vote SHALL then be settled.
+A vote SHALL close 30 seconds after it was proposed if it has not settled. Players who are not AI players and have not voted by then SHALL count as votes to keep playing, and the vote SHALL then be settled.
 
 #### Scenario: Silent players keep the game going
 - **GIVEN** Esteban, Ana and Luis are playing, Esteban proposed ending the game and nobody else voted
@@ -541,6 +570,11 @@ A vote SHALL close 30 seconds after it was proposed if it has not settled. Playe
 - **GIVEN** a vote passed or failed before its 30 seconds were up
 - **WHEN** the 30 seconds pass
 - **THEN** nothing happens and nobody receives a message
+
+#### Scenario: AI players are not counted as silent
+- **GIVEN** Esteban, Ana and an AI player are playing, Esteban proposed ending the game and Ana did not vote
+- **WHEN** 30 seconds pass
+- **THEN** the vote fails with 1 vote to end and 1 to keep playing
 
 ### Requirement: Failed vote
 When a vote fails, the system SHALL send `vote_failed` with the proposer and the number of votes to end and to keep playing, then `game_state`, to every player still in the game. The vote SHALL close, the attempts SHALL change as the end-vote attempts rule says, and it SHALL still be the proposer's turn, in the `mark` phase.
@@ -564,7 +598,7 @@ When a vote passes, the system SHALL end the game. The winners SHALL be the rema
 - **THEN** the game ends with winners Esteban and Ana
 
 ### Requirement: Leaving during a vote
-When a voter leaves during a vote, their vote SHALL no longer count and the majority SHALL be computed over the players still in the game, which can settle the vote. When the proposer leaves, the vote SHALL be cancelled with no change to attempts, and the turn SHALL pass as for any player who leaves. When only one player is left, the last player standing rule SHALL apply instead.
+When a voter leaves during a vote, their vote SHALL no longer count and the majority SHALL be computed over the players still in the game who are not AI players, which can settle the vote. When the proposer leaves, the vote SHALL be cancelled with no change to attempts, and the turn SHALL pass as for any player who leaves. When only one player is left, the last player standing rule SHALL apply instead.
 
 #### Scenario: Voter leaves and the vote settles
 - **GIVEN** Esteban, Ana, Luis and Marta are playing, Esteban proposed ending the game, Ana voted to end and Luis voted to keep playing
@@ -580,6 +614,11 @@ When a voter leaves during a vote, their vote SHALL no longer count and the majo
 - **GIVEN** Esteban and Ana are playing and Esteban proposed ending the game
 - **WHEN** Ana leaves
 - **THEN** the game ends with reason `last_player` and Esteban as the only winner
+
+#### Scenario: Voter leaves a game with an AI player
+- **GIVEN** Esteban, Ana, Luis and an AI player are playing, Esteban proposed ending the game, Ana voted to end and Luis voted to keep playing
+- **WHEN** Luis leaves
+- **THEN** the vote passes with 2 of 2 votes to end, the AI player not counted
 
 ### Requirement: Propose button
 The turn bar SHALL show a "Propose ending (n left)" button, where n is the user's attempts left, except while the "Mark" button is shown. It SHALL be enabled only on the user's own turn, in the `mark` phase, with no vote open, no preparation and at least 1 attempt left. Pressing it SHALL send `propose_end`.

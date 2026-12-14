@@ -17,8 +17,7 @@ dev = [
     "pytest",
 ]
 
-# CPU-only PyTorch everywhere: it keeps CI free and the lock small. A Kaggle
-# notebook installs its own CUDA build of PyTorch (see README.md).
+# CPU-only PyTorch everywhere: it keeps CI free and the lock small.
 [tool.uv.sources]
 torch = [{ index = "pytorch-cpu" }]
 

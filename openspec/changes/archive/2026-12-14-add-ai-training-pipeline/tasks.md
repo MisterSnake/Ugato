@@ -46,11 +46,12 @@ Every implementation task follows the TDD cycle: (1) Red: write the failing test
 - [x] 7.6 Curriculum: (1) Red: test that stages widen the board-size range up to 30x30 while still mixing in smaller boards, and that checkpoints are tagged with the stage they were saved in; (2) Green: the curriculum schedule; (3) Refactor. Verify: the tests pass.
 - [x] 7.7 End-to-end smoke run: (1) Red: test that a few iterations on 8x8, starting from random weights, finish and leave a valid, resumable checkpoint; (2) Green: wire the loop; (3) Refactor. Verify: the test passes in CI time.
 
-## 8. Kaggle workflow (optional extra compute)
+## 8. Resuming runs
 
 - 8.1 Spike 2: dropped (2026-12-10). The curriculum stops at 16x16 and runs on the laptop, so there are no large-board stages to size (design, decision 10).
-- [ ] 8.2 Kaggle workflow: (1) Red: test that the run entry point accepts a previous output folder and resumes from it, and starts fresh without one; (2) Green: the entry point; (3) Refactor. Write `training/README.md` with the local and Kaggle steps (create a private notebook, attach the previous output, run, download checkpoints). Verify: the test passes, and a Kaggle session resumes a run following the README alone.
-  - Done except the verification: `train.py` and `tests/test_train_entry.py` exist and the README has the Kaggle steps, but no Kaggle session has run them. Kaggle is now optional extra compute, so this stays open until the owner tries a session.
+- [x] 8.2 Resume workflow: (1) Red: test that the run entry point accepts a previous output folder and resumes from it, and starts fresh without one; (2) Green: the entry point; (3) Refactor. Write `training/README.md` with the local steps. Verify: the test passes, and the laptop resumes a run following the README alone.
+  - Kaggle was dropped (2026-12-14): the entry point resumes runs on the laptop, and `runs/v5` was continued with it.
+  - Result: closed 2026-12-14. Kaggle will not be used and its steps were removed from the README; `--resume-from` is how the laptop run continued `runs/v5`.
 
 ## 9. Elo ladder and levels
 
@@ -130,12 +131,14 @@ The run started after section 11 got worse from the start; short runs traced it 
 
 ## 12. Training run and handover
 
-- [ ] 12.1 Full training run (no production code): run the curriculum on the laptop (Kaggle optional) until the evaluation of the network alone shows the final stage stopped improving (cut short on 2026-12-13: training stops after stage 1, see 16.8), check the large boards with the same evaluation, then run the ladder and produce the level table. Verify: every level has at least one AI, every AI is inside its level's range in every bucket, and each level clearly beats the random player in every bucket.
+- [x] 12.1 Full training run (no production code): run the curriculum on the laptop until the evaluation of the network alone shows the final stage stopped improving (cut short on 2026-12-13: training stops after stage 1, see 16.8), check the large boards with the same evaluation, then run the ladder and produce the level table. Verify: every level has at least one AI, every AI is inside its level's range in every bucket, and each level clearly beats the random player in every bucket.
   - Continue `runs/v5` (section 15): `uv run python -m ugato_training.train --output runs/v5 --resume-from runs/v5 --max-hours 4`, and `--next-stage` once stage 0's evaluation is flat. The original plan was a new run from random weights, with a JSON config that lists the frozen evaluation opponents from `runs/main`, for example `{"evaluation": {"checkpoints": ["runs/main/checkpoints/ckpt_00010.pt", "runs/main/checkpoints/ckpt_00146.pt", "runs/main/checkpoints/ckpt_00260.pt"]}}`: `uv run python -m ugato_training.train --output runs/v3 --config v3.json --max-hours 3`, then `--output runs/v3 --resume-from runs/v3 --max-hours 3` for later sessions, and `--next-stage` on a resume when the evaluation shows the stage has stopped improving (shares against the frozen checkpoints flat for about 30 iterations).
   - One training process at a time (memory). About 65 to 90 seconds per iteration on 8x8 to 10x10 with 16 simulations; larger stages are slower.
   - If the large bucket lags clearly behind the small one at the end of the 16x16 stage, add stages up to 20x20 (design, decision 5) before the ladder.
   - The ladder step needs the entry point of 16.1.
-- [ ] 12.2 Handover: export every AI of Easy, Medium, Hard and Very Hard and the backup model with their manifests and READMEs, the level table and the ladder report. Verify: every file passes the export checks, and the set is ready for `add-play-vs-ai`.
+  - Result: Closed 2026-12-14. Training ended on purpose after stage 1 (iteration 692, 12x12 boards; the 16x16 stage was cancelled, 16.7 and 16.8) and the ladder ran with `--preview`, so the final-stage condition of the check was not met. Every level has at least one AI (Very Hard 3, Hard 3, Medium 1, Easy 1) and the backup, and the levels play with noise (16.8).
+- [x] 12.2 Handover: export every AI of Easy, Medium, Hard and Very Hard and the backup model with their manifests and READMEs, the level table and the ladder report. Verify: every file passes the export checks, and the set is ready for `add-play-vs-ai`.
+  - Result: Closed 2026-12-14. The nine models with their manifests and READMEs and the level table are in `backend/models/` (identical to `runs/models-final` and `runs/levels-final`), shipped through `add-play-vs-ai` and deployed; the ladder report is `runs/ladder-final/ladder_report.json`.
 
 ## 16. Ladder entry point and preview ladder (2026-12-12)
 

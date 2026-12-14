@@ -7,7 +7,7 @@ See proposal.md - Why. The constraints that shape the approach:
 - **The game.** Perfect information, no chance. A turn marks one empty cell; a 5-cell U pentomino (notch not checked) scores 1 point and disables its cells; a mark that completes several Us goes through a `choose` phase. Boards are 8x8 to 30x30 (width >= height), 2 to 5 players. The rules live in `backend/app/games/board.py` and `backend/app/games/match.py`.
 - **Where the model runs.** Inside the existing backend process on Azure Container Apps (0.25 vCPU, 0.5 GiB, one worker, one replica). That is the subject of `add-play-vs-ai`, but it limits the network size here.
 - **Production plays with the network alone.** No search runs at play time (owner's decision, 2026-12-10): every AI move comes from the network's outputs plus the level's sampling settings. Search is a teacher used only in training, so training must make the network alone strong, and evaluation must measure the network alone.
-- **Training hardware.** The owner's laptop (AMD Ryzen AI 7 350: 8 cores, AVX-512, 23 GB RAM, no usable CUDA GPU). Free Kaggle notebooks (about 30 GPU hours a week, sessions of about 12 hours, P100 or 2x T4, only about 4 CPU cores) are optional extra compute. Nothing may cost money.
+- **Training hardware.** The owner's laptop (AMD Ryzen AI 7 350: 8 cores, AVX-512, 23 GB RAM, no usable CUDA GPU). Nothing may cost money.
 - **No hand-written strategy.** Every decision about where to play comes from a neural network. Code may encode the rules of the game, never a strategy.
 - **Project rules.** Strict TDD, English everywhere, `uv` for Python.
 
@@ -17,7 +17,7 @@ See proposal.md - Why. The constraints that shape the approach:
 - A pipeline that turns compute time into 1 vs 1 models for any board size from 8x8 to 30x30, and picks several of them for each of Easy, Medium, Hard and Very Hard, with measured strength gaps between levels.
 - A network built for up to 5 players, so a later change can fine-tune multiplayer play without starting over.
 - Training rules that are provably the server's rules.
-- Runs that survive the end of a Kaggle session.
+- Runs that can be stopped and resumed exactly.
 
 **Non-Goals:**
 - Running anything in Azure, or changing production. The models reach production through `add-play-vs-ai`.
@@ -40,7 +40,7 @@ The engine stores a batch of games as tensors `[B, planes, H, W]` and steps all 
 
 Rule equivalence is enforced with one set of test cases: board positions and moves with their expected results (candidate Us in the server's order, scores, end of game), stored as data files and run against both `board.py`/`match.py` and the tensor engine.
 
-- *Why:* self-play speed decides whether training fits the Kaggle quota. On Kaggle the GPU is fast but the CPU has only about 4 cores, so an engine in plain Python would keep the GPU idle. Shared test cases keep a second copy of the rules safe.
+- *Why:* self-play speed decides whether training finishes in reasonable time on the laptop's CPU, and an engine in plain Python plays one game at a time, far too slowly. Shared test cases keep a second copy of the rules safe.
 - *Alternatives:* reuse `board.py` directly (correct by construction, but one game at a time in Python, far too slow); a JAX library such as `pgx` (the game is not in it, and JAX would add a second framework).
 
 ### 3. Network shape
@@ -124,7 +124,7 @@ Training starts on 8x8 to 10x10 and widens the size range in stages up to 16x16 
 - *Why:* a 30x30 game has about 14 times the moves and cells of an 8x8 one, so a 30x30 self-play game costs about 200 times more. Small boards teach the local U tactics cheaply, and the convolutional network carries them over to larger boards: a network trained only up to 10x10 already beat the random player in 90% to 100% of 25x25 games without search.
 - *Consequence:* only checkpoints from the final stage can be level candidates (see decision 7).
 
-### 6. Runs survive Kaggle sessions
+### 6. Runs can be stopped and resumed
 
 Every N iterations the run saves the network, the optimizer state, the replay buffer, the random states and the stage of the curriculum. A run started with a previous output as input resumes exactly. Checkpoints are kept, not overwritten, because the ladder needs them.
 
@@ -147,7 +147,7 @@ Each level gets a target Elo per bucket, about 200 apart (about a 75% win rate b
 }
 ```
 
-More AIs can come from extra training runs started with a different random seed. Each run costs Kaggle quota again, so the first version uses checkpoints of one run and adds runs only if the quota allows.
+More AIs can come from extra training runs started with a different random seed. Each run costs training time again, so the first version uses checkpoints of one run and adds runs only if time allows.
 
 - *Why:* checkpoint strength grows unevenly and depends on board size, so evenly spaced checkpoints would not give even levels. Randomness changes strength, so the ladder must measure exactly what production plays. Several AIs per level, picked at random per game in production, add variety between games on top of the randomness inside a game; the shared range keeps the level's strength the same whichever AI plays.
 - *Alternative:* one model weakened only by temperature. Rejected: high temperature makes obviously bad moves, while an earlier checkpoint is weaker in a more natural way.
@@ -227,7 +227,7 @@ The score-margin head is removed at export.
 ### 10. Spikes come first
 
 - **Spike 1 (inference):** export a random-weight network of the starting size to ONNX and time one forward pass and a batch of 3 on 8x8, 15x15 and 30x30, with one thread, in the production container image limited to 0.25 vCPU and 0.5 GiB, and measure the memory of one loaded model and of 10 (3 levels x 3 AIs plus the backup). If a 30x30 pass takes more than about 1 s, shrink the network (for example 4 blocks of 16 channels). If 10 models do not fit next to the app in 0.5 GiB, lower the maximum of AIs per level, or load models on first use and unload those not used for a while.
-- **Spike 2 (throughput): dropped (2026-12-10).** It was to measure self-play games per hour on a Kaggle T4 for the large-board stages. The curriculum now stops at 16x16 and runs on the laptop, so there is nothing for it to size.
+- **Spike 2 (throughput): dropped (2026-12-10).** It was to measure self-play games per hour on a GPU for the large-board stages. The curriculum now stops at 16x16 and runs on the laptop, so there is nothing for it to size.
 
 **Spike 1 results (2026-12-10).** Random-weight networks were exported with the `torch.export`-based ONNX exporter (opset from PyTorch 2.15, dynamic `B`, `H`, `W`) and run with ONNX Runtime 1.32, 1 intra-op and 1 inter-op thread, inside the backend image under `docker run --cpus 0.25 --memory 512m` (CFS quota, as on Container Apps). Times are the median and the worst of 15 runs after warm-up; the worst runs are the CPU quota's 100 ms throttling period, not the model.
 
@@ -258,7 +258,6 @@ Every 10 iterations the trained network plays, alone and with production's sampl
 - [Self-play narrows: the network beats itself but handles unusual play worse] → games against the opponent pool (decision 4), and the evaluation of the network alone against fixed opponents catches it.
 - [Strength gaps too small for four levels] → temperature can widen gaps; if the ladder spans less than about 600 Elo (three gaps of 200), Easy uses the earliest post-curriculum checkpoint with a higher temperature.
 - [The tensor engine drifts from the server's rules] → shared test-case files run against both; a rule change in the backend requires adding cases.
-- [Kaggle quota or terms change] → the pipeline also runs on the laptop's CPU, only slower; nothing depends on Kaggle beyond compute.
 - [The CI job slows down because of PyTorch] → CPU-only wheels, small tests, and a dependency cache.
 - [Model files in the backend image make the build and cold start slower] → each model is about 0.5 MB; ONNX Runtime adds about 28 MB.
 

@@ -1,4 +1,4 @@
-"""The run entry point used locally and on Kaggle."""
+"""The run entry point."""
 
 import json
 from pathlib import Path
@@ -59,7 +59,7 @@ def test_resumes_from_a_previous_output_without_changing_it(
 
     assert checkpoints(second) == ["ckpt_00002.pt", "ckpt_00003.pt"]
     after = {path.name: path.read_bytes() for path in first.rglob("*") if path.is_file()}
-    assert after == before, "the previous output is read only (a Kaggle input)"
+    assert after == before, "the previous output is left unchanged"
 
 
 def test_a_config_changes_only_the_settings_it_gives_in_a_resumed_run(
