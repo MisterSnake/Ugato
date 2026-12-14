@@ -244,7 +244,6 @@ def test_a_stale_epoch_is_ignored() -> None:
     clock.now += 60
 
     assert match.expire_inactivity(stale) is None
-    assert match.alerts_received == {"Ana": 0, "Esteban": 0, "Luis": 0}
 
 
 def run_out(match: Match, clock: FakeClock) -> object:
@@ -257,7 +256,6 @@ def test_reaching_zero_alerts_the_player() -> None:
     match, clock = idle_match()
 
     assert run_out(match, clock) == Alerted("Ana")
-    assert match.alerts_received == {"Ana": 1, "Esteban": 0, "Luis": 0}
 
 
 def test_the_counter_stops_while_the_alert_is_open() -> None:
@@ -277,15 +275,17 @@ def test_a_second_zero_in_the_same_turn_expels_the_player() -> None:
     match.answer_alert("Ana")
 
     assert run_out(match, clock) == Expelled("Ana")
-    assert match.alerts_received["Ana"] == 1
 
 
-def test_a_zero_after_two_alerts_expels_the_player() -> None:
-    match, clock = idle_match()
-    match.alerts_received["Ana"] = 2
+def test_a_zero_after_two_answered_alerts_alerts_the_player_again() -> None:
+    match, clock = idle_match(TimerMode.NONE, "Ana", "Esteban")
+    for row in range(2):
+        assert run_out(match, clock) == Alerted("Ana")
+        match.answer_alert("Ana")
+        match.mark("Ana", row, 0)
+        match.mark("Esteban", row, 1)
 
-    assert run_out(match, clock) == Expelled("Ana")
-    assert match.alerts_received["Ana"] == 2
+    assert run_out(match, clock) == Alerted("Ana")
 
 
 def test_an_open_alert_has_a_deadline_of_its_own() -> None:

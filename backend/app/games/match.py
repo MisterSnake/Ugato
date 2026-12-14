@@ -181,8 +181,6 @@ class Match:
         self.idle_epoch = 0
         # Changes with every turn, so two zeros in one turn can be told.
         self.turn_serial = 0
-        # The alerts each player has received, answered or not.
-        self.alerts_received = dict.fromkeys(self.turn_order, 0)
         # When the open alert of each alerted player runs out.
         self._alert_deadlines: dict[str, float] = {}
         # The turn in which each player's counter last reached 0.
@@ -311,15 +309,11 @@ class Match:
         if deadline is None or deadline[0] != epoch:
             return None
         player = self._idle_player
-        if (
-            self._zero_turns.get(player) == self.turn_serial
-            or self.alerts_received[player] >= 2
-        ):
+        if self._zero_turns.get(player) == self.turn_serial:
             return Expelled(player)
         self._stop_idle()
         self.idle_left[player] = 0
         self._zero_turns[player] = self.turn_serial
-        self.alerts_received[player] += 1
         self._alert_deadlines[player] = self.clock() + self.alert_seconds
         return Alerted(player)
 

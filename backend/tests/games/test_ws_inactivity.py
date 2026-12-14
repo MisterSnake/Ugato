@@ -165,22 +165,30 @@ def test_a_second_zero_in_the_same_turn_expels_the_player(
             assert_told_of_removal(socket, "Ana", current="Esteban")
 
 
-def test_a_third_zero_in_the_game_expels_the_player(
+def test_a_zero_on_a_later_turn_alerts_the_player_again(
     client: TestClient, registry: GameRegistry
 ) -> None:
     use_idle(idle=0.3, alert=30)
     with (
         client.websocket_connect("/api/ws") as host,
         client.websocket_connect("/api/ws") as ana,
-        client.websocket_connect("/api/ws") as luis,
     ):
-        start_trio(host, ana, luis)
-        registry.list()[0].match.alerts_received["Ana"] = 2
-
-        assert ana.receive_json() == REMOVED
-        assert_closed_for_inactivity(ana)
-        for socket in (host, luis):
-            assert_told_of_removal(socket, "Ana", current="Esteban")
+        start_duel(host, ana)
+        match = registry.list()[0].match
+        for row in range(3):
+            # Esteban plays at once, but his counter must not race with that.
+            match.idle_left["Esteban"] = 100
+            assert ana.receive_json() == ALERT
+            ana.send_json(STILL_HERE)
+            assert ana.receive_json() == CLEARED
+            ana.send_json(mark(row, 0))
+            for socket in (ana, host):
+                state = socket.receive_json()
+                assert state["type"] == "game_state"
+                assert state["state"]["leftPlayers"] == []
+            host.send_json(mark(row, 1))
+            for socket in (ana, host):
+                assert socket.receive_json()["type"] == "game_state"
 
 
 def test_an_expulsion_off_turn_keeps_the_turn(
