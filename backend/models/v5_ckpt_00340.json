@@ -39,10 +39,10 @@
     "max": 30
   },
   "elo": {
-    "small": 0,
-    "medium": 0,
-    "large": 0
+    "small": 1269.7257878917167,
+    "medium": 1720.680802759168,
+    "large": 1974.3234912803541
   },
-  "checkpoint": "ckpt_00470",
-  "trainingCommit": "eff1dd5e91231683ae90e5e0df7b7c78222275bb"
+  "checkpoint": "ckpt_00340",
+  "trainingCommit": "fd83ba4d982956da9275cfdc33659d70b2c80967"
 }

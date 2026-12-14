@@ -1,81 +1,235 @@
 {
   "easy": [
     {
-      "model": "preview470",
+      "model": "v5_ckpt_00340",
       "settings": {
         "small": {
-          "openingMoves": 4,
-          "openingTemperature": 1.0,
-          "band": 0.0,
-          "temperature": 1.0
+          "openingMoves": 3,
+          "openingTemperature": 0.8,
+          "band": 0.5,
+          "temperature": 0.7
         },
         "medium": {
-          "openingMoves": 4,
-          "openingTemperature": 1.0,
-          "band": 0.0,
-          "temperature": 1.0
+          "openingMoves": 2,
+          "openingTemperature": 0.7,
+          "band": 0.7,
+          "temperature": 0.3
         },
         "large": {
-          "openingMoves": 4,
-          "openingTemperature": 1.0,
-          "band": 0.0,
-          "temperature": 1.0
+          "openingMoves": 3,
+          "openingTemperature": 0.7,
+          "band": 0.6,
+          "temperature": 0.5
         }
       },
-      "elo": null
+      "elo": {
+        "small": 1269.7257878917167,
+        "medium": 1720.680802759168,
+        "large": 1974.3234912803541
+      }
     }
   ],
   "medium": [
     {
-      "model": "preview470",
+      "model": "v5_ckpt_00420",
       "settings": {
         "small": {
-          "openingMoves": 2,
+          "openingMoves": 3,
           "openingTemperature": 1.0,
-          "band": 0.5,
-          "temperature": 0.5
+          "band": 0.4,
+          "temperature": 1.0
         },
         "medium": {
-          "openingMoves": 2,
+          "openingMoves": 3,
           "openingTemperature": 1.0,
-          "band": 0.5,
-          "temperature": 0.5
+          "band": 0.4,
+          "temperature": 1.0
         },
         "large": {
-          "openingMoves": 2,
+          "openingMoves": 3,
           "openingTemperature": 1.0,
-          "band": 0.5,
-          "temperature": 0.5
+          "band": 0.4,
+          "temperature": 1.0
         }
       },
-      "elo": null
+      "elo": {
+        "small": 1738.140616834992,
+        "medium": 2496.120218296608,
+        "large": 2892.709289453428
+      }
     }
   ],
   "hard": [
     {
-      "model": "preview470",
+      "model": "v5_ckpt_00460",
       "settings": {
         "small": {
-          "openingMoves": 1,
-          "openingTemperature": 1.0,
-          "band": 0.95,
-          "temperature": 0.0
+          "openingMoves": 3,
+          "openingTemperature": 0.8,
+          "band": 0.5,
+          "temperature": 0.7
         },
         "medium": {
-          "openingMoves": 1,
-          "openingTemperature": 1.0,
-          "band": 0.95,
-          "temperature": 0.0
+          "openingMoves": 3,
+          "openingTemperature": 0.7,
+          "band": 0.6,
+          "temperature": 0.5
         },
         "large": {
-          "openingMoves": 1,
-          "openingTemperature": 1.0,
-          "band": 0.95,
-          "temperature": 0.0
+          "openingMoves": 2,
+          "openingTemperature": 0.7,
+          "band": 0.7,
+          "temperature": 0.3
         }
       },
-      "elo": null
+      "elo": {
+        "small": 2046.7079278770213,
+        "medium": 2943.915465779557,
+        "large": 3558.584100579248
+      }
+    },
+    {
+      "model": "v5_ckpt_00500",
+      "settings": {
+        "small": {
+          "openingMoves": 3,
+          "openingTemperature": 1.0,
+          "band": 0.4,
+          "temperature": 1.0
+        },
+        "medium": {
+          "openingMoves": 3,
+          "openingTemperature": 1.0,
+          "band": 0.4,
+          "temperature": 1.0
+        },
+        "large": {
+          "openingMoves": 3,
+          "openingTemperature": 1.0,
+          "band": 0.4,
+          "temperature": 1.0
+        }
+      },
+      "elo": {
+        "small": 2196.7015360364558,
+        "medium": 3121.6562703467175,
+        "large": 3666.8650458176835
+      }
+    },
+    {
+      "model": "v5_ckpt_00480",
+      "settings": {
+        "small": {
+          "openingMoves": 3,
+          "openingTemperature": 0.8,
+          "band": 0.5,
+          "temperature": 0.7
+        },
+        "medium": {
+          "openingMoves": 3,
+          "openingTemperature": 1.0,
+          "band": 0.4,
+          "temperature": 1.0
+        },
+        "large": {
+          "openingMoves": 3,
+          "openingTemperature": 1.0,
+          "band": 0.4,
+          "temperature": 1.0
+        }
+      },
+      "elo": {
+        "small": 2165.406272376817,
+        "medium": 3045.7472551446913,
+        "large": 3602.3693151579437
+      }
     }
   ],
-  "backup": "preview470"
+  "very_hard": [
+    {
+      "model": "v5_ckpt_00692",
+      "settings": {
+        "small": {
+          "openingMoves": 2,
+          "openingTemperature": 0.7,
+          "band": 0.7,
+          "temperature": 0.3
+        },
+        "medium": {
+          "openingMoves": 2,
+          "openingTemperature": 0.7,
+          "band": 0.7,
+          "temperature": 0.3
+        },
+        "large": {
+          "openingMoves": 2,
+          "openingTemperature": 0.7,
+          "band": 0.7,
+          "temperature": 0.3
+        }
+      },
+      "elo": {
+        "small": 2443.9532564228466,
+        "medium": 3552.911210235056,
+        "large": 4285.334442321591
+      }
+    },
+    {
+      "model": "v5_ckpt_00620",
+      "settings": {
+        "small": {
+          "openingMoves": 3,
+          "openingTemperature": 0.7,
+          "band": 0.6,
+          "temperature": 0.5
+        },
+        "medium": {
+          "openingMoves": 3,
+          "openingTemperature": 0.7,
+          "band": 0.6,
+          "temperature": 0.5
+        },
+        "large": {
+          "openingMoves": 2,
+          "openingTemperature": 0.7,
+          "band": 0.7,
+          "temperature": 0.3
+        }
+      },
+      "elo": {
+        "small": 2387.2943874007196,
+        "medium": 3448.2786632089665,
+        "large": 4055.8978692659844
+      }
+    },
+    {
+      "model": "v5_ckpt_00660",
+      "settings": {
+        "small": {
+          "openingMoves": 2,
+          "openingTemperature": 0.7,
+          "band": 0.7,
+          "temperature": 0.3
+        },
+        "medium": {
+          "openingMoves": 3,
+          "openingTemperature": 0.7,
+          "band": 0.6,
+          "temperature": 0.5
+        },
+        "large": {
+          "openingMoves": 2,
+          "openingTemperature": 0.7,
+          "band": 0.7,
+          "temperature": 0.3
+        }
+      },
+      "elo": {
+        "small": 2441.026413785445,
+        "medium": 3479.1984629217195,
+        "large": 4158.698504865735
+      }
+    }
+  ],
+  "backup": "v5_ckpt_00380"
 }

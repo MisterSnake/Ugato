@@ -218,7 +218,8 @@ El modo "Play vs AI" usa las redes de `backend/models/`, que van dentro de la
 imagen. No hay nada que configurar en Azure: los modelos se cambian con un
 commit y se publican con el push a `main`, como el resto del código.
 
-La carpeta tiene la tabla de niveles `levels.json` y, por cada modelo que la
+La carpeta tiene la tabla de niveles `levels.json` (Easy, Medium, Hard y Very
+Hard: `easy`, `medium`, `hard` y `very_hard`) y, por cada modelo que la
 tabla nombra, `<modelo>.onnx` con su manifiesto `<modelo>.json`. Los produce el
 pipeline de `training/` (ver `training/README.md`).
 
