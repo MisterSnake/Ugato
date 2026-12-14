@@ -1,13 +1,11 @@
 """Start or resume a training run.
 
     python -m ugato_training.train --output runs/main --iterations 50
-    python -m ugato_training.train --output /kaggle/working/run \\
-        --resume-from /kaggle/input/<previous-output>/run --device cuda --max-hours 11
     python -m ugato_training.train --output runs/main --resume-from runs/main --next-stage
     python -m ugato_training.train --output runs/v4 --resume-from runs/v2 --config runs/v4.json
 
 A resumed run is copied from `--resume-from` into `--output` first, so the
-previous output is never changed (on Kaggle it is a read-only input). With
+previous output is never changed. With
 `--config`, a resumed run changes the settings the file gives and keeps the rest.
 """
 
