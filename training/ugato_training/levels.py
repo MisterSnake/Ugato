@@ -1,10 +1,11 @@
-"""The difficulty levels: which models play Easy, Medium and Hard.
+"""The difficulty levels: which models play Easy, Medium, Hard and Very Hard.
 
-Each level has a target Elo per bucket, `gap` apart, Hard's at the best
+Each level has a target Elo per bucket, `gap` apart, Very Hard's at the best
 candidate's rating, and a range of target +/- `margin` (less than half the
-gap, so ranges never overlap). A candidate is tried with every sampling
+gap, so ranges never overlap). With `relative`, gap and margin are fractions
+of each bucket's best rating. A candidate is tried with every sampling
 setting of the grid on each bucket; it fits a level when some setting puts it
-inside the level's range on every bucket. Levels are filled from Hard down,
+inside the level's range on every bucket. Levels are filled from Very Hard down,
 each with up to `max_ais` models, preferring models far apart in training,
 and a model is used by one level only.
 """
@@ -18,7 +19,7 @@ from pathlib import Path
 from ugato_training.elo import BUCKETS
 from ugato_training.sampling import SamplingSettings
 
-LEVELS = ("easy", "medium", "hard")
+LEVELS = ("easy", "medium", "hard", "very_hard")
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,11 @@ class Candidate:
 class LevelConfig:
     gap: float = 200.0
     margin: float = 60.0
+    # With `relative`, gap and margin are fractions of each bucket's best
+    # rating (0.1 is 10%), not Elo: the Elo scale of a bucket stretches with
+    # strength by a different amount on small and on large boards, so a fixed
+    # Elo gap cannot fit one candidate on every bucket.
+    relative: bool = False
     max_ais: int = 3
     # The first setting is the strongest; Hard's target is measured with it.
     settings_grid: tuple[SamplingSettings, ...] = (SamplingSettings(),)
@@ -67,8 +73,10 @@ def level_ranges(
     for steps_down, level in enumerate(reversed(LEVELS)):
         ranges[level] = {}
         for bucket, rating in best.items():
-            target = rating - steps_down * config.gap
-            ranges[level][bucket] = (target - config.margin, target + config.margin)
+            unit = rating if config.relative else 1.0
+            target = rating - steps_down * config.gap * unit
+            margin = config.margin * unit
+            ranges[level][bucket] = (target - margin, target + margin)
     return ranges
 
 
@@ -154,7 +162,7 @@ def _backup(
     strongest: SamplingSettings,
 ) -> str:
     """An unused final candidate closest to Medium's target, standing in for
-    any level whose model fails; else a model of Medium, Hard or Easy."""
+    any level whose model fails; else a model of Medium, Hard, Very Hard or Easy."""
     spare = [c for c in finals if c.name not in used]
     if spare:
 
@@ -162,7 +170,7 @@ def _backup(
             return sum(abs(rate(c, strongest, b) - (lo + hi) / 2) for b, (lo, hi) in medium.items())
 
         return min(spare, key=lambda c: (off_medium(c), c.name)).model
-    for level in ("medium", "hard", "easy"):
+    for level in ("medium", "hard", "very_hard", "easy"):
         if table.levels[level]:
             return table.levels[level][0].model
     raise ValueError("no candidate fits any level")

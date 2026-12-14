@@ -12,7 +12,7 @@ See proposal.md - Why. The current state that shapes the approach:
 ## Goals / Non-Goals
 
 **Goals:**
-- A 1 vs 1 game against the AI, started in one step, at Easy, Medium or Hard.
+- A 1 vs 1 game against the AI, started in one step, at Easy, Medium, Hard or Very Hard.
 - Every bot decision comes from a neural network; the only non-network move is the last-resort random legal move.
 - The event loop is never blocked by inference, and production cost stays at zero.
 - Games against the bot vary even when the human repeats the same moves.
@@ -45,7 +45,7 @@ Every player in a game summary carries `ai` (true for an AI player). Whether a g
 
 ### 3. Starting the game
 
-`create_ai_game` carries `username`, `color`, `difficulty` (`easy`, `medium` or `hard`), `boardWidth`, `boardHeight` and an optional `timer`. Validation reuses the `create_game` rules for name, color, board and timer, plus `invalid_difficulty`, and is mirrored in `frontend/src/game/validation.ts`. The bot is named after its level ("AI (Easy)", "AI (Medium)", "AI (Hard)") and gets a random color different from the human's. The game starts at once as a full game does: random turn order, `game_started`, then the usual preparation phase. The client goes from the form straight to the game screen.
+`create_ai_game` carries `username`, `color`, `difficulty` (`easy`, `medium`, `hard` or `very_hard`), `boardWidth`, `boardHeight` and an optional `timer`. Validation reuses the `create_game` rules for name, color, board and timer, plus `invalid_difficulty`, and is mirrored in `frontend/src/game/validation.ts`. The bot is named after its level ("AI (Easy)", "AI (Medium)", "AI (Hard)", "AI (Very Hard)") and gets a random color different from the human's. The game starts at once as a full game does: random turn order, `game_started`, then the usual preparation phase. The client goes from the form straight to the game screen.
 
 - *Why:* `maxPlayers` is always 2 and nobody else joins, so the game name, the waiting room and the waiting timeout do not apply.
 
@@ -123,10 +123,10 @@ Unit tests use a fake model interface that returns chosen logits and values, to 
 
 ### 13. Interim preview model set
 
-Production first ships the model set already used locally: one model, `preview470` (checkpoint `ckpt_00470`), listed under every level and as the backup. The levels differ only through the sampling settings in `levels.json` (Easy: band 0, temperature 1; Medium: band 0.5, temperature 0.5; Hard: band 0.95, temperature 0), and `elo` is null. The files are committed: the `backend/.gitignore` lines `models/*` and `!models/README.md` are removed, together with their comment saying that a preview must never reach production. The trained set from `add-ai-training-pipeline` replaces the preview set later, through the same folder.
+Production first ships the model set already used locally: 11 models from stage-0 checkpoints of `runs/v5`, chosen by the preview ladder (`add-ai-training-pipeline`, 16.2 and 16.5): Very Hard `v5_ckpt_00480`, `00470`, `00450`; Hard `00440`, `00420`, `00400`; Medium `00360`, `00330`, `00320`; Easy `00250`; backup `00340`. Their Elo per bucket is in `levels.json`. The first version of the preview set (one model, `preview470`, with hand-written sampling settings) made Medium almost as strong as Hard. The files are committed: the `backend/.gitignore` lines `models/*` and `!models/README.md` are removed, together with their comment saying that a preview must never reach production. The trained set from `add-ai-training-pipeline` replaces the preview set later, through the same folder.
 
 - *Why:* the mode can be used and checked in production (memory, cold start, move timing on 0.25 vCPU) before training finishes.
-- *Trade-off:* the levels are not calibrated to Elo ranges, and every level plays at the strength of the preview checkpoint.
+- *Trade-off:* the checkpoints are from stage 0 (boards up to 10x10), so the levels are calibrated on a preview ladder and are not final. Easy has one AI, since only one checkpoint falls in its range.
 
 ## Risks / Trade-offs
 

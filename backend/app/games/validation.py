@@ -99,9 +99,14 @@ def validate_create_request(payload: Mapping[str, Any]) -> Game:
     )
 
 
-DIFFICULTIES = ("easy", "medium", "hard")
+DIFFICULTIES = ("easy", "medium", "hard", "very_hard")
 # The AI player of each difficulty, whichever of its AIs plays.
-AI_NAMES = {"easy": "AI (Easy)", "medium": "AI (Medium)", "hard": "AI (Hard)"}
+AI_NAMES = {
+    "easy": "AI (Easy)",
+    "medium": "AI (Medium)",
+    "hard": "AI (Hard)",
+    "very_hard": "AI (Very Hard)",
+}
 
 
 @dataclass(frozen=True)

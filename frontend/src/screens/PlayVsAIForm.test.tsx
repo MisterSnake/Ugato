@@ -27,12 +27,24 @@ describe('PlayVsAIForm', () => {
 
     const levels = within(difficulty()).getAllByRole('radio')
     expect(levels.map((radio) => radio.closest('label')?.textContent)).toEqual(
-      ['Easy', 'Medium', 'Hard'],
+      ['Easy', 'Medium', 'Hard', 'Very Hard'],
     )
     expect(within(difficulty()).getByRole('radio', { name: 'Medium' })).toBeChecked()
     expect(screen.getByLabelText('Board width')).toHaveValue(8)
     expect(screen.getByLabelText('Board height')).toHaveValue(8)
     expect(screen.getByLabelText('Timer')).toHaveValue('none')
+  })
+
+  it('sends Very Hard as very_hard', async () => {
+    const { onSubmit, user } = renderForm()
+    await fillName(user)
+    await user.click(screen.getByRole('radio', { name: 'Very Hard' }))
+
+    await user.click(start())
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ difficulty: 'very_hard' }),
+    )
   })
 
   it('sends the typed request', async () => {

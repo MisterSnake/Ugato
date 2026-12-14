@@ -266,7 +266,7 @@ counter of 60 seconds, kept by the server and never sent to anyone.
   [preparation](#preparation) follows. Every lobby subscriber gets a
   `games_list` when it starts and when it ends.
 - **The AI player**: named after its difficulty (`AI (Easy)`, `AI (Medium)`,
-  `AI (Hard)`), with a random color other than the user's, and `ai: true` in
+  `AI (Hard)`, `AI (Very Hard)`), with a random color other than the user's, and `ai: true` in
   game summaries. It has no connection. It gets ready 0.5 to 1.5 seconds after
   the start, and marks or chooses 0.5 to 1.5 seconds after its turn or choice
   begins (later only if its model is slow; always within 5 seconds). Its
@@ -291,7 +291,7 @@ counter of 60 seconds, kept by the server and never sent to anyone.
 |---|---|
 | `subscribe_lobby` | none |
 | `create_game` | `username`, `color`, `gameName`, `maxPlayers` (optional, default 2), `boardWidth`, `boardHeight`, `timer` (optional, default `none`) |
-| `create_ai_game` | `username`, `color`, `difficulty` (`easy`, `medium` or `hard`), `boardWidth`, `boardHeight`, `timer` (optional, default `none`). See [Games against the AI](#games-against-the-ai). |
+| `create_ai_game` | `username`, `color`, `difficulty` (`easy`, `medium`, `hard` or `very_hard`), `boardWidth`, `boardHeight`, `timer` (optional, default `none`). See [Games against the AI](#games-against-the-ai). |
 | `cancel_game` | none. Only a host's game that has not started is cancelled. |
 | `join_game` | `gameName` (matched ignoring case and surrounding whitespace), `username`, `color` |
 | `leave_game` | none. Before the start only a joined player leaves; a host uses `cancel_game`. After the start any player leaves, host included, except during the [preparation](#preparation), when it gets `game_preparing`. |
@@ -415,7 +415,7 @@ request. `already_in_game` is always checked first.
 | `invalid_max_players` | `maxPlayers` | Max players is outside 2-5 |
 | `invalid_board` | `board` | Board size is out of range or height > width |
 | `invalid_timer` | `timer` | Timer is not one of the four modes |
-| `invalid_difficulty` | `difficulty` | Difficulty is missing or not `easy`, `medium` or `hard` |
+| `invalid_difficulty` | `difficulty` | Difficulty is missing or not `easy`, `medium`, `hard` or `very_hard` |
 | `ai_unavailable` | none | No AI model is loaded, so games against the AI are off |
 | `name_taken` | `gameName` | Another game already uses this name |
 | `game_not_found` | `gameName` | No game has this name |

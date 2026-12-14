@@ -23,7 +23,7 @@ from app.bot.sampling import SamplingSettings
 
 logger = logging.getLogger(__name__)
 
-LEVELS = ("easy", "medium", "hard")
+LEVELS = ("easy", "medium", "hard", "very_hard")
 BUCKETS = ("small", "medium", "large")
 LEVEL_TABLE = "levels.json"
 DEFAULT_MODELS_DIR = Path(__file__).parents[2] / "models"

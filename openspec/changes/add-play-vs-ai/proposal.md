@@ -6,7 +6,7 @@ A user can only play when another person creates or joins a game, so someone alo
 
 ## What Changes
 
-- A "Play vs AI" button on the home screen opens a form with name, color, difficulty (Easy, Medium, Hard), board size and timer. Submitting it sends a new `create_ai_game` message. The game starts at once: no game name, no waiting room, no waiting timeout.
+- A "Play vs AI" button on the home screen opens a form with name, color, difficulty (Easy, Medium, Hard, Very Hard), board size and timer. Submitting it sends a new `create_ai_game` message. The game starts at once: no game name, no waiting room, no waiting timeout.
 - The server creates a 1 vs 1 game with a bot seat that has no connection. The bot plays under the usual game rules: it declares itself ready in the preparation phase, and marks cells and chooses Us on its turn.
 - AI players take no part in end votes: they never propose or vote, and a vote counts only the players who are not AI players (with N such players and M AI players, only the N count). Alone against the AI, the user's proposal therefore passes at once and ends the game by score.
 - The bot's decisions come only from neural networks run with ONNX Runtime inside the backend process. Inference runs off the event loop on one thread with a time limit. The bot also waits a short minimum time before each move, so its moves do not land instantly.
@@ -14,7 +14,7 @@ A user can only play when another person creates or joins a game, so someone alo
 - In the `choose` phase, the bot uses the value head to compare the candidate Us.
 - Fallbacks: if a model fails to load or run, it uses a backup network; if everything fails, it plays a random legal move, logged as an error.
 - vs-AI games are listed in the lobby, at the bottom of the list, shown as "vs AI" with the user and the AI player, and cannot be joined. The rule is general: a game whose players still in it are exactly one user and one or more AI players counts as a game against the AI.
-- The server tells clients whether the vs-AI mode is available. The button shows once a usable model set is deployed. The first set is the preview set already used locally: `preview470` for every level and the backup, with the levels differing only in their sampling settings. The trained models from `add-ai-training-pipeline` replace it once they pass their gate.
+- The server tells clients whether the vs-AI mode is available. The button shows once a usable model set is deployed. The first set is the preview set already used locally: 11 stage-0 checkpoints chosen by the preview ladder, one or more per level (Easy, Medium, Hard, Very Hard), plus the backup. The trained models from `add-ai-training-pipeline` replace it once they pass their gate.
 
 ## Capabilities
 

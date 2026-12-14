@@ -3,6 +3,8 @@ round-robin runner that rates them per board-size bucket."""
 
 import itertools
 import json
+import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -142,18 +144,34 @@ def _default_bucket_sizes() -> dict[str, tuple[tuple[int, int], ...]]:
 @dataclass(frozen=True)
 class LadderConfig:
     games_per_pair: int = 20  # per bucket, half from each side
+    # None: every pair plays. Else each checkpoint plays the ones this many
+    # places after it in training order (see `ladder_cli.sparse_pairs`).
+    pair_offsets: tuple[int, ...] | None = None
     bucket_sizes: dict[str, tuple[tuple[int, int], ...]] = field(
         default_factory=_default_bucket_sizes
     )
 
 
-def run_ladder(players: dict[str, Player], config: LadderConfig) -> dict[str, Any]:
-    """A round robin of every pair of players on every bucket, and the ratings."""
+# Told after each pair and bucket: the two players, the bucket, the seconds it took.
+Progress = Callable[[str, str, str, float], None]
+
+
+def run_ladder(
+    players: dict[str, Player],
+    config: LadderConfig,
+    progress: Progress | None = None,
+    pairs: list[tuple[str, str]] | None = None,
+) -> dict[str, Any]:
+    """A round robin of every pair of players (or only `pairs`) on every
+    bucket, and the ratings."""
     results = []
-    for first, second in itertools.combinations(players, 2):
-        for sizes in config.bucket_sizes.values():
+    for first, second in pairs if pairs is not None else itertools.combinations(players, 2):
+        for bucket, sizes in config.bucket_sizes.items():
+            started = time.monotonic()
             schedule = match_schedule(list(sizes), config.games_per_pair)
             scores = play_match(players[first], players[second], schedule)
+            if progress:
+                progress(first, second, bucket, time.monotonic() - started)
             results += [
                 GameResult(first, second, score, size)
                 for score, (size, _) in zip(scores, schedule)

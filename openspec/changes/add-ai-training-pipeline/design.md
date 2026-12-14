@@ -14,7 +14,7 @@ See proposal.md - Why. The constraints that shape the approach:
 ## Goals / Non-Goals
 
 **Goals:**
-- A pipeline that turns compute time into 1 vs 1 models for any board size from 8x8 to 30x30, and picks several of them for each of Easy, Medium and Hard, with measured strength gaps between levels.
+- A pipeline that turns compute time into 1 vs 1 models for any board size from 8x8 to 30x30, and picks several of them for each of Easy, Medium, Hard and Very Hard, with measured strength gaps between levels.
 - A network built for up to 5 players, so a later change can fine-tune multiplayer play without starting over.
 - Training rules that are provably the server's rules.
 - Runs that survive the end of a Kaggle session.
@@ -134,7 +134,7 @@ Every N iterations the run saves the network, the optimizer state, the replay bu
 
 A round-robin between the uniform random player (Elo 0) and every checkpoint from after the final curriculum stage, run separately for small (8-12), medium (13-20) and large (21-30) boards. Every player in the ladder plays with the network alone, without search, and with production's move-sampling settings for the level it is tried for: symmetry randomization, opening temperature, near-best band and temperature, as defined in `add-play-vs-ai`.
 
-Each level gets a target Elo per bucket, about 200 apart (about a 75% win rate between neighbours), and a range of target plus or minus a margin (for example 60 Elo), so ranges never overlap. Hard's target sits around the best checkpoint's rating. Then every candidate checkpoint is tried in each level's range, with its temperatures tuned per bucket until it lands inside the range on every bucket. Each level keeps up to a configured maximum of AIs (3 to start), preferring candidates far apart in training (different stages, or different runs) because they play less alike. A model belongs to one level only. The result is a level table and a report:
+Each level gets a target Elo per bucket, about 200 apart (about a 75% win rate between neighbours), and a range of target plus or minus a margin (for example 60 Elo), so ranges never overlap. Very Hard's target sits around the best checkpoint's rating, so the levels are Very Hard, then Hard, Medium and Easy one gap lower each. As training continues the best checkpoint rises and Very Hard with it; the current (stage 0) network is expected to land at Hard. Then every candidate checkpoint is tried in each level's range, with its temperatures tuned per bucket until it lands inside the range on every bucket. Each level keeps up to a configured maximum of AIs (3 to start), preferring candidates far apart in training (different stages, or different runs) because they play less alike. A model belongs to one level only. The result is a level table and a report:
 
 ```json
 {
@@ -143,7 +143,7 @@ Each level gets a target Elo per bucket, about 200 apart (about a 75% win rate b
     { "model": "ckpt_0355.onnx", "settings": { ... } },
     { "model": "run2_ckpt_0290.onnx", "settings": { ... } }
   ],
-  "easy": [ ... ], "hard": [ ... ], "backup": "ckpt_0120.onnx"
+  "easy": [ ... ], "hard": [ ... ], "very_hard": [ ... ], "backup": "ckpt_0120.onnx"
 }
 ```
 
@@ -151,6 +151,10 @@ More AIs can come from extra training runs started with a different random seed.
 
 - *Why:* checkpoint strength grows unevenly and depends on board size, so evenly spaced checkpoints would not give even levels. Randomness changes strength, so the ladder must measure exactly what production plays. Several AIs per level, picked at random per game in production, add variety between games on top of the randomness inside a game; the shared range keeps the level's strength the same whichever AI plays.
 - *Alternative:* one model weakened only by temperature. Rejected: high temperature makes obviously bad moves, while an earlier checkpoint is weaker in a more natural way.
+
+**Preview ladder (2026-12-12).** The preview set in `backend/models/` (`preview470`, listed under every level and as the backup) has level settings that were written by hand, never measured. Because v5's policy is now sharp, those settings leave Medium almost as strong as Hard. Before the final-stage checkpoints exist, a ladder over stage-0 checkpoints of `runs/v5` (for example 10, 146, 280, 400 and 480) measures the Elo span and whether Easy and Medium can come from earlier checkpoints or higher temperatures. It is only for tuning the preview set and the settings grid. A full round robin grows with the square of the players, so the ladder can pair each checkpoint only with the next ones in training order (`pair_offsets`), and the Elo solver iterates until the ratings settle, with a virtual draw against the random player of 0.2 games: with the first version (2,000 rounds, one full draw) the ratings of a 24-link chain were about 120 Elo too low at the end. First result (16 players, dense): checkpoint strength dominates (about 400 Elo on small boards and 1000 on large ones between checkpoints 400 and 480), while the sampling settings move strength by 0 to 250 Elo, so levels need candidates every 10 iterations. The ratings of that dense run were computed with the first solver and are superseded. Second result (sparse ladder, 24 checkpoints, 2 settings): ratings rise steadily with the iteration, and the Elo scale of each bucket stretches differently with strength (checkpoint 480 is 2341 / 3725 / 5188 on small / medium / large), so one fixed Elo gap cannot fit one candidate on every bucket. Level spacing can therefore be relative: gap and margin as fractions of each bucket's best rating (`--relative`). The preview set uses a gap of 25% and a margin of 10%, from stage-0 checkpoints (`--preview`); the final levels use final-stage checkpoints and the same method. the final levels still need checkpoints from after the final curriculum stage. The ladder and level selection run through a command-line entry point (task 16.1), because `ladder.py` and `levels.py` have none.
+
+**Noise at every level, and training stops after stage 1 (2026-12-13).** A manual test found the first preview levels too easy and mechanical: a greedy setting (band near 1, temperature 0) always plays the top move after the opening. The final levels SHALL all be sampled with noise, Very Hard included, even if that makes them a little less hard, because noise gives human-feeling, varied play that can surprise users. The noise is limited to the network's best options, so no level plays wild moves: after the opening a move is played only if its probability is at least a minimum share of the best move's (band of at least 0.4), and the opening is sampled at a temperature of at most 1 (0.7 to 1.0). The ladder grid therefore holds only noisy settings inside that limit, and the strongest of them is the one that sets Very Hard's target; the level table refuses any setting below the minimum band (`--min-band`, default 0.4). Training also stops after the stage 1 session (boards up to 12x12): larger boards are not trained on, the final set is built from stage 1 checkpoints with `--preview`, and the design's stage-2 cap is not reached.
 
 ### 8. ONNX export and manifest
 
@@ -252,7 +256,7 @@ Every 10 iterations the trained network plays, alone and with production's sampl
 - [Self-play from scratch starts slowly; the first useful model may take more of the quota than planned] → score-margin head, small boards first (curriculum capped at 16x16), Gumbel search with few simulations; the evaluation of the network alone shows when a stage stops improving.
 - [Large-board strength may stay weak because training stops at 16x16] → the evaluation of the network alone measures large boards throughout the run; if they lag clearly, add stages up to 20x20; if they stay weak, `add-play-vs-ai` can restrict vs-AI board sizes in a later change.
 - [Self-play narrows: the network beats itself but handles unusual play worse] → games against the opponent pool (decision 4), and the evaluation of the network alone against fixed opponents catches it.
-- [Strength gaps too small for three levels] → temperature can widen gaps; if the ladder spans less than about 400 Elo, Easy uses the earliest post-curriculum checkpoint with a higher temperature.
+- [Strength gaps too small for four levels] → temperature can widen gaps; if the ladder spans less than about 600 Elo (three gaps of 200), Easy uses the earliest post-curriculum checkpoint with a higher temperature.
 - [The tensor engine drifts from the server's rules] → shared test-case files run against both; a rule change in the backend requires adding cases.
 - [Kaggle quota or terms change] → the pipeline also runs on the laptop's CPU, only slower; nothing depends on Kaggle beyond compute.
 - [The CI job slows down because of PyTorch] → CPU-only wheels, small tests, and a dependency cache.

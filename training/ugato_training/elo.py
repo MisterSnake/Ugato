@@ -2,8 +2,8 @@
 
 Ratings are the maximum-likelihood fit of the Elo (Bradley-Terry) model, with
 draws as half points, the uniform random player fixed at 0. Every other player
-gets one virtual draw against the random player, so a player who never lost
-still gets a finite rating.
+gets a small virtual draw against the random player, so a player who never
+lost still gets a finite rating.
 """
 
 import math
@@ -12,7 +12,11 @@ from dataclasses import dataclass
 
 ANCHOR = "random"
 BUCKETS: dict[str, tuple[int, int]] = {"small": (8, 12), "medium": (13, 20), "large": (21, 30)}
-PRIOR_DRAWS = 1.0
+# A fifth of a draw against the random player: enough for a finite rating of a player
+# who never lost. A full draw per player pulls every player toward 0, and along a long
+# chain of players those pulls add up (about -120 Elo at the end of 24 links).
+PRIOR_DRAWS = 0.2
+CONVERGED = 1e-7  # largest change of a log strength between two rounds
 
 
 @dataclass(frozen=True)
@@ -29,8 +33,10 @@ def bucket_of(height: int, width: int) -> str:
     return next(name for name, (_, high) in BUCKETS.items() if side <= high or name == "large")
 
 
-def ratings(games: list[GameResult], iterations: int = 2000) -> dict[str, float]:
-    """The Elo rating of every player in `games` and of the random player."""
+def ratings(games: list[GameResult], iterations: int = 200_000) -> dict[str, float]:
+    """The Elo rating of every player in `games` and of the random player.
+    Iterates until the ratings stop moving, or `iterations` rounds: a long chain
+    of players (each playing only its neighbours) needs thousands of rounds."""
     points: dict[str, float] = defaultdict(float)
     played: dict[tuple[str, str], float] = defaultdict(float)
     players = {ANCHOR}
@@ -52,12 +58,17 @@ def ratings(games: list[GameResult], iterations: int = 2000) -> dict[str, float]
     for (player, opponent), count in played.items():
         opponents[player].append((opponent, count))
     for _ in range(iterations):
+        largest_change = 0.0
         for player in players - {ANCHOR}:
             denominator = sum(
                 count / (strength[player] + strength[opponent])
                 for opponent, count in opponents[player]
             )
-            strength[player] = points[player] / denominator
+            updated = points[player] / denominator
+            largest_change = max(largest_change, abs(math.log(updated / strength[player])))
+            strength[player] = updated
+        if largest_change < CONVERGED:
+            break
     return {
         player: 0.0 if player == ANCHOR else 400 * math.log10(strength[player])
         for player in players

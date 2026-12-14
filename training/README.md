@@ -72,6 +72,13 @@ A run resumes from its last save. It saves every `save_every` iterations and
 at the end of each command. `--max-hours` stops starting new iterations when
 the next one would likely end after the budget.
 
+On Windows, `train` and `ladder_cli` ask the system not to suspend while they
+run (`keep_awake.py`), so the screen can turn off without Modern Standby pausing
+the job. Nothing in the power settings changes, and the request ends with the
+command. If a run still pauses, look for "entering Modern Standby" events (id
+506) in the System log; the fallback is a screen timeout of "never" while
+plugged in.
+
 ### Curriculum stages
 
 Stages train on boards up to 10, 12 and 16, each later stage still playing
@@ -189,6 +196,52 @@ checkpoints takes about 7 to 8 minutes, mostly on the large boards; raise
   runs. A resumed run appends to it. If a
   run stopped without saving, the iterations since its last save run again and
   appear twice; the later line is the one that counts.
+
+## Elo ladder and levels
+
+The ladder rates checkpoints on one Elo scale per board-size bucket (small,
+medium, large), the random player at 0. Each checkpoint plays with each
+sampling setting of a grid, as production would play it, so a player is a
+(checkpoint, setting) pair.
+
+```bash
+uv run python -m ugato_training.ladder_cli --checkpoints runs/v5/checkpoints/ckpt_00300.pt \
+    runs/v5/checkpoints/ckpt_00310.pt ... --output runs/ladder --config ladder.json
+```
+
+`ladder.json` holds `games_per_pair`, `pair_offsets`, `bucket_sizes` and `grid`
+(the sampling settings, strongest first), all optional. Without `pair_offsets`
+every pair plays, which grows with the square of the players; with
+`"pair_offsets": [1, 2]` each checkpoint plays the next two in training order
+(and its own other settings), which is enough to chain the ratings. It prints
+the seconds of each pair and bucket, and writes `runs/ladder/ladder_report.json`.
+
+Then pick the levels (Easy, Medium, Hard, Very Hard: Very Hard is centered on
+the best checkpoint, each level `--gap` (200) Elo below the next, with a range
+of `--margin` (60) each side) and export their models:
+
+```bash
+uv run python -m ugato_training.levels_cli --report runs/ladder/ladder_report.json --run v5 \
+    --output runs/ladder --checkpoints-dir runs/v5/checkpoints --models-output ../backend/models
+```
+
+This writes `levels.json` and, for every model it names plus the backup,
+`<run>_<checkpoint>.onnx`, `.json` and `.README.md`. A level with no
+checkpoint in its range stays empty and the backup model plays it. `--gap` and
+`--margin` are Elo by default; with `--relative` they are fractions of each
+bucket's best rating (the Elo scale of a bucket stretches with strength by a
+different amount on small and large boards, so a fixed Elo gap fits no single
+checkpoint on all three). The preview set used
+`--gap 0.25 --margin 0.10 --relative --preview`. Only
+checkpoints from the final stage are candidates; `--preview` accepts any, for a
+preview set that is not the final one.
+
+Noise stays among the network's best options: `--min-band` (default 0.4) leaves
+out every sampling setting of the ladder whose band is lower, so no AI plays a
+move under 40% of the best move's probability; `--min-band 0` allows any. The
+ladder grid should hold only settings above that limit, for example (opening
+moves, opening temperature, band, temperature) of (2, 0.7, 0.7, 0.3),
+(3, 0.7, 0.6, 0.5), (3, 0.8, 0.5, 0.7) and (3, 1.0, 0.4, 1.0).
 
 ## Kaggle
 

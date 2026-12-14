@@ -41,5 +41,16 @@
       "elo": {"small": 0, "medium": 0, "large": 0}
     }
   ],
+  "very_hard": [
+    {
+      "model": "tiny0",
+      "settings": {
+        "small": {"openingMoves": 0, "openingTemperature": 1.0, "band": 1.0, "temperature": 0.0},
+        "medium": {"openingMoves": 0, "openingTemperature": 1.0, "band": 1.0, "temperature": 0.0},
+        "large": {"openingMoves": 0, "openingTemperature": 1.0, "band": 1.0, "temperature": 0.0}
+      },
+      "elo": {"small": 0, "medium": 0, "large": 0}
+    }
+  ],
   "backup": "tiny0"
 }
