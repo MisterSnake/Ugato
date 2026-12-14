@@ -6,7 +6,7 @@ Players can only play against other people, so a user alone has no game. A train
 
 ## What Changes
 
-- Add a new top-level app, `training/` (Python), next to `backend/` and `frontend/`, that trains the opponent offline on the owner's CPU, with free Kaggle sessions as optional extra compute. Nothing in it runs in Azure.
+- Add a new top-level app, `training/` (Python), next to `backend/` and `frontend/`, that trains the opponent offline on the owner's CPU. Nothing in it runs in Azure.
 - A vectorized (tensor) copy of the game rules that plays thousands of games at once. It shares the same rule test cases as `backend/app/games/board.py`, so the training rules cannot drift from the server's.
 - A neural network with a policy head (where to mark), a value head (who is likely to win, one value per seat) and an auxiliary score-margin head. The input is encoded from the mover's view, with seats in turn order relative to the mover and room for up to 5 players. It works on any board from 8x8 to 30x30.
 - Training by self-play from scratch (Gumbel AlphaZero style), with no hand-written strategy, following a curriculum of small boards up to 16x16; the network is expected to carry what it learns to larger boards, and the evaluation checks it on boards up to 30x30. 1 vs 1 only in this change.
@@ -32,5 +32,5 @@ Players can only play against other people, so a user alone has no game. A train
 
 - New `training/` app with its own dependencies (PyTorch for training, ONNX export), managed with `uv` like the backend. The backend does not depend on it.
 - `.github/workflows/ci.yml` (and the test step that gates deployment) runs the training tests; CPU-only PyTorch keeps that job free on GitHub-hosted runners.
-- Training runs on the owner's laptop. Kaggle notebooks (private, about 30 GPU hours a week, sessions of about 12 hours) are optional extra compute; neither costs money.
+- Training runs on the owner's laptop, which costs no money.
 - Output: three `.onnx` models with manifests and an Elo ladder report, consumed by `add-play-vs-ai`. No production change in this change.
