@@ -217,15 +217,15 @@ counter of 60 seconds, kept by the server and never sent to anyone.
   lost to the clock, or a U chosen by the server, leaves it frozen: it resumes
   from the same value on the player's next turn.
 - **Alert**: when it reaches 0, that player alone gets `inactivity_alert`. The
-  alert lasts 20 seconds whatever happens to the turn, and counts as one of the
-  player's alerts in this game, answered or not.
+  alert lasts 20 seconds whatever happens to the turn. A player is alerted on
+  every turn of theirs in which their counter reaches 0, however many alerts
+  they received earlier in the game.
 - **Answer**: `still_here` closes the open alert, puts the counter back to 60
   seconds and gets `inactivity_cleared`. An answer within the grace window of
   500 ms after the alert ends is accepted. Without an open alert, or without a
   started game, `still_here` gets no reply.
-- **Expulsion**: the player is expelled when their alert ends unanswered, when
-  their counter reaches 0 a second time in the same turn, or when it reaches 0
-  after they already received 2 alerts. They leave the game like a player who
+- **Expulsion**: the player is expelled when their alert ends unanswered, or
+  when their counter reaches 0 a second time in the same turn. They leave the game like a player who
   leaves, get `removed_for_inactivity`, and the server closes their connection
   with close code 4000. Everyone still in the game gets `player_removed` and then
   `game_state`, or just `game_over` if only one of them is left.
