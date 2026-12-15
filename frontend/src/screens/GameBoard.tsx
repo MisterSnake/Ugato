@@ -3,6 +3,7 @@ import type { CSSProperties, PointerEvent } from 'react'
 import { boardChanges } from '../game/boardChanges'
 import { cellLook } from '../game/cellLook'
 import { createTapDetector } from '../game/tapDetector'
+import { useMouseInput } from '../game/useMouseInput'
 import type { Board, Color, GameState, Player, Position } from '../game/types'
 import {
   boardPosition,
@@ -13,6 +14,8 @@ import {
   pinch,
   reveal,
   shouldRotate,
+  wheelFactor,
+  zoomAt,
   zoomBy,
 } from '../game/viewport'
 import type { Grid, Point, Size, Viewport } from '../game/viewport'
@@ -66,6 +69,18 @@ function viewOf({ area, custom }: Layout, grid: Grid): Viewport {
   return custom ? zoomBy(custom, 1, grid, area) : fitView(grid, area)
 }
 
+/** Where a pointer is, relative to the inside of an element. */
+function pointIn(
+  element: HTMLElement,
+  { clientX, clientY }: { clientX: number; clientY: number },
+): Point {
+  const bounds = element.getBoundingClientRect()
+  return {
+    x: clientX - bounds.left - element.clientLeft,
+    y: clientY - bounds.top - element.clientTop,
+  }
+}
+
 function samePosition(a: Position | null, b: Position): boolean {
   return a?.row === b.row && a.col === b.col
 }
@@ -79,6 +94,7 @@ export function GameBoard({
   onTap,
 }: GameBoardProps) {
   const areaRef = useRef<HTMLDivElement>(null)
+  const mouse = useMouseInput()
   const [layout, setLayout] = useState<Layout>({
     area: null,
     custom: null,
@@ -177,13 +193,54 @@ export function GameBoard({
 
   /** Where a pointer is, relative to the inside of the board area. */
   function pointOf(event: PointerEvent<HTMLDivElement>): Point {
-    const area = event.currentTarget
-    const bounds = area.getBoundingClientRect()
-    return {
-      x: event.clientX - bounds.left - area.clientLeft,
-      y: event.clientY - bounds.top - area.clientTop,
-    }
+    return pointIn(event.currentTarget, event)
   }
+
+  // Native and not passive, so `preventDefault` stops the page from scrolling.
+  // Added again when the grid turns, as the zoom limits depend on it.
+  const { cols, rows } = grid
+  useEffect(() => {
+    const area = areaRef.current!
+    const listener = (event: WheelEvent) => {
+      event.preventDefault()
+      const factor = wheelFactor(event, ZOOM_STEP)
+      const at = pointIn(area, event)
+      setLayout((current) =>
+        current.area
+          ? {
+              ...current,
+              custom: zoomAt(
+                viewOf(current, { cols, rows }),
+                factor,
+                at,
+                { cols, rows },
+                current.area,
+              ),
+            }
+          : current,
+      )
+    }
+    area.addEventListener('wheel', listener, { passive: false })
+    return () => area.removeEventListener('wheel', listener)
+  }, [cols, rows])
+
+  // "0" fits the board, unless the user is typing or using a shortcut.
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => {
+      if (event.key !== '0') return
+      if (event.ctrlKey || event.metaKey || event.altKey) return
+      const { target } = event
+      if (
+        target instanceof Element &&
+        target.closest('input, textarea, select, [contenteditable]')
+      ) {
+        return
+      }
+      setLayout((current) => ({ ...current, custom: null }))
+    }
+    window.addEventListener('keydown', listener)
+    return () => window.removeEventListener('keydown', listener)
+  }, [])
 
   function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
     if (event.pointerType === 'mouse' && event.button !== 0) return
@@ -275,29 +332,31 @@ export function GameBoard({
           />
         </div>
       </div>
-      <div className="zoom">
-        <button
-          type="button"
-          className="btn-ghost"
-          onClick={() => zoom(1 / ZOOM_STEP)}
-        >
-          -
-        </button>
-        <button
-          type="button"
-          className="btn-ghost"
-          onClick={() => setLayout({ ...layout, custom: null })}
-        >
-          Fit
-        </button>
-        <button
-          type="button"
-          className="btn-ghost"
-          onClick={() => zoom(ZOOM_STEP)}
-        >
-          +
-        </button>
-      </div>
+      {!mouse && (
+        <div className="zoom">
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => zoom(1 / ZOOM_STEP)}
+          >
+            -
+          </button>
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => setLayout({ ...layout, custom: null })}
+          >
+            Fit
+          </button>
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => zoom(ZOOM_STEP)}
+          >
+            +
+          </button>
+        </div>
+      )}
     </>
   )
 }

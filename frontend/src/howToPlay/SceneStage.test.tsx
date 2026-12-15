@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeResizeObserver } from '../test/FakeResizeObserver'
+import { useMouse, useTouch } from '../test/mouseInput'
 import { SceneStage } from './SceneStage'
 import { SCENES } from './scenes'
 
@@ -167,6 +168,64 @@ describe('SceneStage actions', () => {
     await user.click(button('+'))
 
     expect(board().style.transform).not.toBe(fitted)
+  })
+
+  describe('with a mouse', () => {
+    beforeEach(useMouse)
+    afterEach(useTouch)
+
+    it('shows no zoom buttons', () => {
+      renderScene('A game in action')
+
+      for (const name of ['-', 'Fit', '+']) {
+        expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
+      }
+    })
+
+    it('zooms with the wheel', () => {
+      renderScene('A game in action')
+      resize()
+      const fitted = board().style.transform
+
+      fireEvent.wheel(screen.getByTestId('board-area'), {
+        deltaY: -100,
+        clientX: 80,
+        clientY: 60,
+      })
+
+      expect(board().style.transform).not.toBe(fitted)
+    })
+
+    it('fits again with the "0" key', () => {
+      renderScene('A game in action')
+      resize()
+      const fitted = board().style.transform
+      fireEvent.wheel(screen.getByTestId('board-area'), { deltaY: -100 })
+
+      fireEvent.keyDown(window, { key: '0' })
+
+      expect(board().style.transform).toBe(fitted)
+    })
+
+    it('starts "A game in action" fitted when it is visited again', () => {
+      const first = renderScene('A game in action')
+      resize()
+      const fitted = board().style.transform
+      fireEvent.wheel(screen.getByTestId('board-area'), { deltaY: -100 })
+      expect(board().style.transform).not.toBe(fitted)
+      first.unmount()
+
+      renderScene('A game in action')
+      resize()
+
+      expect(board().style.transform).toBe(fitted)
+    })
+  })
+
+  it('keeps the "+" button on touch', () => {
+    renderScene('A game in action')
+
+    expect(button('+')).toBeInTheDocument()
   })
 
   it('still moves between candidate Us', async () => {
