@@ -13,6 +13,7 @@ function renderHome(
   const props = {
     lobby: emptyLobby,
     onCreateGame: vi.fn(),
+    onHowToPlay: vi.fn(),
     onRetry: vi.fn(),
     onJoin: vi.fn(),
     ...overrides,
@@ -47,6 +48,41 @@ const twoGames: LobbyState = {
 
 const createGameButton = () =>
   screen.getByRole('button', { name: 'Create game' })
+
+describe('HomeScreen how to play', () => {
+  const howToPlayButton = () =>
+    screen.getByRole('button', { name: 'How to play' })
+
+  it('opens the guide', async () => {
+    const { onHowToPlay } = renderHome()
+
+    await userEvent.click(howToPlayButton())
+
+    expect(onHowToPlay).toHaveBeenCalledOnce()
+  })
+
+  it('sits below "Create game", apart from the game buttons', () => {
+    renderHome()
+
+    expect(
+      createGameButton().compareDocumentPosition(howToPlayButton()) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(howToPlayButton().parentElement).not.toBe(
+      createGameButton().parentElement,
+    )
+  })
+
+  it.each([
+    ['connecting', { status: 'connecting', games: [] } as LobbyState],
+    ['disconnected', { status: 'disconnected', games: [] } as LobbyState],
+  ])('stays enabled while %s', (_name, lobby) => {
+    renderHome({ lobby })
+
+    expect(howToPlayButton()).toBeEnabled()
+    expect(createGameButton()).toBeDisabled()
+  })
+})
 
 describe('HomeScreen', () => {
   it('offers to create a game', async () => {

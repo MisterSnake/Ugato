@@ -505,6 +505,11 @@ fieldset.field.colors {
   gap: 1rem;
 }
 
+.home-help {
+  margin: 1rem 0 0;
+  text-align: center;
+}
+
 .section-title {
   display: flex;
   justify-content: center;
@@ -1372,4 +1377,198 @@ dd {
 /* Wraps the current screen only so it can be made inert, without a box. */
 .screen-frame {
   display: contents;
+}
+
+/* How to play: a game screen in a stage, with its caption always in view. */
+.how-to-play {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100dvh;
+}
+
+/* Layout containment makes the stage the containing block of the fixed
+   backdrops, so they cover the stage and not the caption. */
+.how-to-play-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  contain: layout paint;
+  overflow: hidden;
+}
+
+.how-to-play-stage .game {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+.how-to-play-step {
+  --step-height: 2.4rem;
+
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: var(--step-height);
+  margin: 0;
+  padding: 0 1rem;
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* On a phone on its side the board is fixed to the stage, so it has to start
+   under the caption instead of over it. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .how-to-play-stage:has(.how-to-play-step) .board-area {
+    top: calc(2.4rem + 0.25rem);
+  }
+}
+
+/* The point just scored, big enough that nobody can miss it. */
+.how-to-play-score {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+  pointer-events: none;
+  text-shadow: 0 0 16px var(--glow);
+  animation: how-to-play-score-pop 0.6s ease-out both;
+}
+
+.how-to-play-score-points {
+  font-size: 6rem;
+  line-height: 1;
+}
+
+@keyframes how-to-play-score-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.how-to-play-caption {
+  flex: none;
+  box-sizing: border-box;
+  max-height: 45%;
+  padding: 0.5rem 1rem 0.75rem;
+  overflow-y: auto;
+  text-align: center;
+}
+
+.how-to-play-caption h2,
+.how-to-play-caption p {
+  margin: 0.25rem 0;
+}
+
+.how-to-play-position {
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+.how-to-play-index section {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+}
+
+.how-to-play-index h2 {
+  margin: 0 0 0.5rem;
+}
+
+.how-to-play-scenes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The score of the player who has just scored: it fills with their color,
+   pops once, and sends out a ring. */
+.scores li.score-highlight .score {
+  position: relative;
+  padding: 0.1em 0.6em;
+  border-radius: 999px;
+  background: var(--player);
+  color: #14152b;
+  font-size: 1.25em;
+  animation: score-pop 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+
+.scores li.score-highlight .score::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 0 var(--player);
+  content: '';
+  animation: score-ring 1.1s ease-out 0.2s 2 both;
+}
+
+@keyframes score-pop {
+  from {
+    transform: scale(0.6);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@keyframes score-ring {
+  from {
+    opacity: 0.8;
+    box-shadow: 0 0 0 0 var(--player);
+  }
+  to {
+    opacity: 0;
+    box-shadow: 0 0 0 0.9em var(--player);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scores li.score-highlight .score,
+  .scores li.score-highlight .score::after {
+    animation: none;
+  }
+}
+
+/* A scene that only watches a game hides the buttons that would do nothing. */
+.how-to-play-stage.bare .zoom,
+.how-to-play-stage.bare .leave {
+  display: none;
+}
+
+.how-to-play-stage.bare:not(.with-propose) .turn-bar .btn-ghost {
+  display: none;
+}
+
+/* The guide's index and checkpoint: one main button, the others under it. */
+.guide-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.guide-actions .btn-ghost {
+  min-width: 11rem;
+}
+
+.screen h1 {
+  text-wrap: balance;
 }

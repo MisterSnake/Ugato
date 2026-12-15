@@ -1881,3 +1881,135 @@ describe('App against the AI', () => {
     expect(button('Play vs AI')).toBeDisabled()
   })
 })
+
+describe('App how to play', () => {
+  const howToPlayButton = () => button('How to play')
+  const guideNav = () => screen.getByRole('navigation', { name: 'Guide' })
+
+  it('opens the guide from the lobby and sends nothing', async () => {
+    const { server, user } = renderLobby()
+    const sentBefore = [...server.sent]
+
+    await user.click(howToPlayButton())
+
+    expect(screen.getByRole('heading', { name: 'How to play' })).toBeInTheDocument()
+    expect(server.sent).toEqual(sentBefore)
+  })
+
+  it('sends nothing while the user moves through the guide', async () => {
+    const { server, user } = renderLobby()
+    const sentBefore = [...server.sent]
+    await user.click(howToPlayButton())
+
+    await user.click(button('Start'))
+    await user.click(within(guideNav()).getByRole('button', { name: 'Next' }))
+    await user.click(screen.getByRole('button', { name: 'Leave game' }))
+
+    expect(server.sent).toEqual(sentBefore)
+    expect(FakeWebSocket.instances.filter((socket) => !socket.closed)).toEqual([
+      server,
+    ])
+  })
+
+  it('goes back to the lobby', async () => {
+    const { user } = renderLobby()
+    await user.click(howToPlayButton())
+
+    await user.click(button('Back to lobby'))
+
+    expect(createGameButton()).toBeEnabled()
+  })
+
+  it('keeps the lobby list updated meanwhile', async () => {
+    const { server, user } = renderLobby()
+    await user.click(howToPlayButton())
+
+    receiveGames(server, [game])
+    await user.click(button('Back to lobby'))
+
+    expect(screen.getByText('Partida 1')).toBeInTheDocument()
+  })
+
+  it('works while disconnected and opens no connection', async () => {
+    const { server, user } = renderLobby()
+    act(() => server.simulateServerClose())
+    const socketCount = FakeWebSocket.instances.length
+
+    await user.click(howToPlayButton())
+    await user.click(button('Start'))
+
+    expect(screen.getByTestId('turn-bar')).toBeInTheDocument()
+    expect(FakeWebSocket.instances).toHaveLength(socketCount)
+  })
+
+  it('stays in the guide when the connection is lost', async () => {
+    const { server, user } = renderLobby()
+    await user.click(howToPlayButton())
+    await user.click(button('Start'))
+
+    act(() => server.simulateServerClose())
+
+    expect(screen.getByTestId('turn-bar')).toBeInTheDocument()
+    await user.click(within(guideNav()).getByRole('button', { name: 'Index' }))
+    await user.click(button('Back to lobby'))
+    expectDisconnectedLobby()
+  })
+
+  it('keeps the lobby in reach of a server error', async () => {
+    const { server, user } = renderLobby()
+    await user.click(howToPlayButton())
+
+    receive(server, { type: 'error', code: 'game_not_found' })
+
+    expect(screen.getByRole('heading', { name: 'How to play' })).toBeInTheDocument()
+  })
+})
+
+describe('App how to play and inactivity', () => {
+  // Timeouts stay real: Testing Library and userEvent wait on them.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  async function openVotingScene() {
+    const app = renderLobby()
+    await app.user.click(button('How to play'))
+    await app.user.click(button('Voting to end'))
+    return app
+  }
+
+  it('shows the alert after one minute without input, with countdowns running', async () => {
+    await openVotingScene()
+
+    advance(59_000)
+    expect(idleAlert()).not.toBeInTheDocument()
+    advance(1_000)
+
+    expect(idleAlert()).toBeInTheDocument()
+  })
+
+  it('closes the connection but keeps the user in the guide', async () => {
+    const { server, user } = await openVotingScene()
+    advance(60_000)
+
+    advance(20_000)
+
+    expect(server.closed).toBe(true)
+    expect(idleAlert()).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Voting to end' }),
+    ).toBeInTheDocument()
+    await user.click(
+      within(screen.getByRole('navigation', { name: 'Guide' })).getByRole(
+        'button',
+        { name: 'Index' },
+      ),
+    )
+    await user.click(button('Back to lobby'))
+    expectIdleLobby()
+  })
+})

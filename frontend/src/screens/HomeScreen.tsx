@@ -21,6 +21,8 @@ interface HomeScreenProps {
   /** Opens the "Play vs AI" form. The button only shows when the mode is on. */
   onPlayVsAI?: () => void
   onJoin: (gameName: string) => void
+  /** Opens the guide to the rules. It needs no connection. */
+  onHowToPlay: () => void
   onRetry: () => void
   notice?: string
 }
@@ -30,6 +32,7 @@ export function HomeScreen({
   onCreateGame,
   onPlayVsAI,
   onJoin,
+  onHowToPlay,
   onRetry,
   notice,
 }: HomeScreenProps) {
@@ -63,6 +66,11 @@ export function HomeScreen({
           </button>
         )}
       </div>
+      <p className="home-help">
+        <button type="button" className="btn btn-ghost" onClick={onHowToPlay}>
+          How to play
+        </button>
+      </p>
       <h2 className="section-title">
         Open games
         <GridIcon />
