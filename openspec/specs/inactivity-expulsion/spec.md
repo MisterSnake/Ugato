@@ -69,7 +69,7 @@ When a player's turn ends without a move of their own, because their clock ran o
 - **THEN** Ana's counter stays at its value when the choose clock ran out, and resumes from it on her next turn
 
 ### Requirement: Inactivity alert
-When a player's counter reaches 0, the system SHALL, unless an expulsion rule applies, send that player alone `inactivity_alert` with `seconds` 20 and count it as one alert received in this game. The alert SHALL last 20 seconds whatever happens to the turn meanwhile.
+When a player's counter reaches 0, the system SHALL, unless an expulsion rule applies, send that player alone `inactivity_alert` with `seconds` 20. The alert SHALL last 20 seconds whatever happens to the turn meanwhile. How many alerts the player received earlier in the game SHALL NOT matter.
 
 #### Scenario: Alert on an untimed turn
 - **GIVEN** a game with timer `none`, it is Ana's turn, her counter is at 60 seconds and she has received no alert
@@ -80,6 +80,11 @@ When a player's counter reaches 0, the system SHALL, unless an expulsion rule ap
 - **GIVEN** a game with timer `slow`, it is Ana's turn with her clock and her counter both at 60 seconds
 - **WHEN** 60 seconds pass without a move
 - **THEN** Ana receives `inactivity_alert`, then loses the turn to the clock, and the alert keeps counting down on Esteban's turn
+
+#### Scenario: Alert after earlier alerts
+- **GIVEN** Ana received and answered an alert on two earlier turns of hers
+- **WHEN** her counter reaches 0 on a later turn
+- **THEN** Ana receives `inactivity_alert` with seconds 20 and stays in the game
 
 ### Requirement: Answering the alert
 A player with an open alert SHALL answer it by sending `still_here`. The system SHALL then close the alert, reset their counter to 60 seconds and send them `inactivity_cleared`. A `still_here` that arrives within 500 milliseconds after the alert's 20 seconds SHALL be accepted. A `still_here` sent with no alert open SHALL be ignored.
@@ -119,14 +124,6 @@ When a player's counter reaches 0 for the second time within the same turn of th
 - **GIVEN** a game with timer `none`, Ana answered an alert on her turn and her counter is back at 60 seconds
 - **WHEN** 60 more seconds pass on the same turn without a move
 - **THEN** Ana is expelled and receives no second `inactivity_alert`
-
-### Requirement: Expulsion instead of a third alert
-When a player's counter reaches 0 after they have received 2 alerts in the game, the system SHALL expel them at once instead of sending a third alert. Alerts SHALL count whether or not they were answered.
-
-#### Scenario: Third time out
-- **GIVEN** Ana received and answered an alert on two earlier turns of hers
-- **WHEN** her counter reaches 0 on a later turn
-- **THEN** Ana is expelled and receives no third `inactivity_alert`
 
 ### Requirement: What an expulsion does
 An expelled player SHALL leave the game as a player who leaves does. The system SHALL send them `removed_for_inactivity` and then close their connection with close code 4000. Every player still in the game SHALL receive `player_removed` with the `player`, then `game_state`, or only `game_over` when one player is left.

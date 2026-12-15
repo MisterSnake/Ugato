@@ -21,6 +21,7 @@ import { MIN_PLAYERS } from './game/validation'
 import { waitingGameFlag } from './game/waitingGameFlag'
 import { CreateGameForm } from './screens/CreateGameForm'
 import { GameScreen } from './screens/GameScreen'
+import { HowToPlay } from './howToPlay/HowToPlay'
 import { HomeScreen } from './screens/HomeScreen'
 import { IdleAlert } from './screens/IdleAlert'
 import { InactivityAlert } from './screens/InactivityAlert'
@@ -68,6 +69,8 @@ type View =
       inactivityAlert?: InactivityAlertMessage
     }
   | { screen: 'finished'; gameOver: GameOver; players: Player[]; me: string }
+  // The guide to the rules. It keeps its own pages and never uses the socket.
+  | { screen: 'how-to-play' }
 
 // The screens where the user is not seated in a game, so an idle connection
 // can be dropped without costing anyone their seat.
@@ -77,6 +80,7 @@ const IDLE_SCREENS: ReadonlySet<View['screen']> = new Set([
   'ai-form',
   'join',
   'finished',
+  'how-to-play',
 ])
 
 const CONNECTING: LobbyState = { status: 'connecting', games: [] }
@@ -151,6 +155,7 @@ function viewAfterServerError(view: View, serverError: ServerError): View {
     case 'home':
     case 'playing':
     case 'finished':
+    case 'how-to-play':
       return view
   }
 }
@@ -181,6 +186,8 @@ function viewAfterConnectionLoss(view: View): View {
     case 'home':
     // The game is over, so there is nothing left to lose.
     case 'finished':
+    // The guide needs no connection.
+    case 'how-to-play':
       return view
   }
 }
@@ -374,7 +381,10 @@ function App({ createSocket = createGameSocket }: AppProps) {
     socketRef.current = null
     waitingGameFlag.clear()
     setLobby(keepingAI(DISCONNECTED_IDLE))
-    setView({ screen: 'home' })
+    // The guide needs no connection, so the user stays in it.
+    setView((current) =>
+      current.screen === 'how-to-play' ? current : { screen: 'home' },
+    )
   }
 
   // Only ever called by the user: there is no automatic reconnection.
@@ -486,6 +496,7 @@ function App({ createSocket = createGameSocket }: AppProps) {
             onCreateGame={() => setView({ screen: 'form' })}
             onPlayVsAI={() => setView({ screen: 'ai-form' })}
             onJoin={(gameName) => setView({ screen: 'join', gameName })}
+            onHowToPlay={() => setView({ screen: 'how-to-play' })}
           />
         )
       case 'form':
@@ -559,6 +570,8 @@ function App({ createSocket = createGameSocket }: AppProps) {
             onClose={goHome}
           />
         )
+      case 'how-to-play':
+        return <HowToPlay onExit={goHome} />
     }
   }
 }
