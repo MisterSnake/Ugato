@@ -109,12 +109,17 @@ A scene SHALL show the same game screen, winner screen, overlays, panels, notice
 - **THEN** the scene's "Index", "Previous" and "Next" buttons can still be used
 
 ### Requirement: Local interactions work, server actions do nothing
-Inside a scene, interactions that a game handles on the device SHALL work as in a game: zooming, panning, "Fit", selecting a cell with a touch and moving between candidate Us. Actions that a game would send to the server ("Mark", a mouse click on a cell, "Propose ending", "End game", "Keep playing", "I am ready", "I'm here", "Leave game" and "Close") SHALL send nothing, change neither the board nor the scores and SHALL NOT leave the scene.
+Inside a scene, interactions that a game handles on the device SHALL work as in a game: zooming (with a pinch, the zoom buttons on touch devices, or the wheel on a device with a mouse), panning, returning to the fit ("Fit" on touch devices, the "0" key with a mouse), selecting a cell with a touch and moving between candidate Us. Actions that a game would send to the server ("Mark", a mouse click on a cell, "Propose ending", "End game", "Keep playing", "I am ready", "I'm here", "Leave game" and "Close") SHALL send nothing, change neither the board nor the scores and SHALL NOT leave the scene.
 
 #### Scenario: Zoom in a scene
-- **GIVEN** a scene with the board is open
+- **GIVEN** a scene with the board is open on a touch device
 - **WHEN** the user clicks "+"
 - **THEN** the board zooms in
+
+#### Scenario: Wheel zoom in a scene
+- **GIVEN** a scene with the board is open and the user's primary input is a mouse
+- **WHEN** the user turns the wheel up over the board
+- **THEN** the board zooms in and no zoom buttons are shown
 
 #### Scenario: Moving between candidate Us
 - **GIVEN** the scene "Choosing between Us" shows "Choose your U (1 of 2)"

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   Cell,
   GameState,
@@ -12,6 +12,7 @@ import type {
 } from '../game/types'
 import { FakeResizeObserver } from '../test/FakeResizeObserver'
 import { emptyBoard, makeState } from '../test/gameState'
+import { useMouse, useTouch } from '../test/mouseInput'
 import { GameScreen } from './GameScreen'
 
 const players: Player[] = [
@@ -396,6 +397,149 @@ describe('GameScreen choosing a U', () => {
 // A 12 x 10 board fits 400 x 300 at 30px per cell, 20px from the left.
 const FITTED = 'translate(20px) scale(0.9375)'
 const ZOOMED = 'translate(-70px, -75px) scale(1.40625)'
+
+describe('GameScreen zoom buttons', () => {
+  afterEach(useTouch)
+
+  it('shows no zoom buttons when the primary input is a mouse', () => {
+    useMouse()
+    renderGame()
+
+    for (const name of ['-', 'Fit', '+']) {
+      expect(queryButton(name)).not.toBeInTheDocument()
+    }
+  })
+
+  it('shows the zoom buttons on a touch device', () => {
+    renderGame()
+
+    for (const name of ['-', 'Fit', '+']) {
+      expect(button(name)).toBeInTheDocument()
+    }
+  })
+})
+
+describe('GameScreen wheel zoom', () => {
+  beforeEach(useMouse)
+  afterEach(useTouch)
+
+  /** Fires a wheel event and returns whether the page may still scroll. */
+  function wheel(deltaY: number, init: WheelEventInit = {}) {
+    // `fireEvent` returns false when the event was prevented.
+    return !fireEvent.wheel(boardArea(), {
+      deltaY,
+      clientX: 150,
+      clientY: 150,
+      cancelable: true,
+      ...init,
+    })
+  }
+
+  it('zooms in around the cursor and stops the page from scrolling', () => {
+    renderGame()
+    resize(400, 300)
+
+    const prevented = wheel(-100)
+
+    // The point under (150, 150) stays under it, at 1.5 times the size.
+    expect(board().style.transform).toBe('translate(-45px, -75px) scale(1.40625)')
+    expect(prevented).toBe(true)
+  })
+
+  it('zooms back out and stays fitted at the fit', () => {
+    renderGame()
+    resize(400, 300)
+    wheel(-100)
+
+    wheel(100)
+    expect(board().style.transform).toBe(FITTED)
+
+    wheel(100)
+    expect(board().style.transform).toBe(FITTED)
+  })
+
+  it('zooms with a trackpad pinch, which arrives with the ctrl key', () => {
+    renderGame()
+    resize(400, 300)
+
+    const prevented = wheel(-10, { ctrlKey: true })
+
+    expect(board().style.transform).toBe('translate(-45px, -75px) scale(1.40625)')
+    expect(prevented).toBe(true)
+  })
+
+  it('takes a large delta as one sane step', () => {
+    renderGame()
+    resize(400, 300)
+
+    wheel(-5000)
+
+    expect(board().style.transform).toBe('translate(-45px, -75px) scale(1.40625)')
+  })
+
+  describe('the "0" key', () => {
+    const ZOOMED_IN = 'translate(-45px, -75px) scale(1.40625)'
+
+    function zoomAndPan() {
+      renderGame()
+      resize(400, 300)
+      wheel(-100)
+      pointer('pointerDown', cellAt(2, 3), { x: 100, y: 100 })
+      pointer('pointerMove', cellAt(2, 3), { x: 120, y: 110 })
+      pointer('pointerUp', cellAt(2, 3), { x: 120, y: 110 })
+      expect(board().style.transform).not.toBe(FITTED)
+      expect(board().style.transform).not.toBe(ZOOMED_IN)
+    }
+
+    it('fits the board after zooming and panning', () => {
+      zoomAndPan()
+
+      fireEvent.keyDown(window, { key: '0' })
+
+      expect(board().style.transform).toBe(FITTED)
+    })
+
+    it('is ignored while typing in a field', () => {
+      zoomAndPan()
+      const before = board().style.transform
+      const input = document.body.appendChild(document.createElement('input'))
+
+      fireEvent.keyDown(input, { key: '0' })
+
+      expect(board().style.transform).toBe(before)
+      input.remove()
+    })
+
+    it.each(['ctrlKey', 'metaKey', 'altKey'])('is ignored with %s', (key) => {
+      zoomAndPan()
+      const before = board().style.transform
+
+      fireEvent.keyDown(window, { key: '0', [key]: true })
+
+      expect(board().style.transform).toBe(before)
+    })
+
+    it('stops listening when the game screen closes', () => {
+      const remove = vi.spyOn(window, 'removeEventListener')
+      const { unmount } = renderGame()
+
+      unmount()
+
+      expect(remove).toHaveBeenCalledWith('keydown', expect.any(Function))
+      remove.mockRestore()
+    })
+  })
+
+  it('still marks a cell with a click after zooming', () => {
+    const { onMark } = renderGame(myTurn)
+    resize(400, 300)
+    wheel(-100)
+
+    press(2, 3)
+
+    expect(onMark).toHaveBeenCalledExactlyOnceWith(2, 3)
+  })
+})
 
 describe('GameScreen zoom, pan and rotation', () => {
   it('starts fitted to the board area', () => {

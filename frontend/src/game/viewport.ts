@@ -91,6 +91,25 @@ export function zoomAt(
   )
 }
 
+// A wheel notch is about 100 and a line-based one (Firefox) about 3 lines.
+const WHEEL_NOTCH = 100
+const LINE_HEIGHT = 33
+// A pinch on a trackpad reports deltas about ten times smaller.
+const PINCH_BOOST = 10
+
+/**
+ * The zoom factor of a wheel event: one notch up is `step`, one down is its
+ * inverse. A large delta counts as one notch, so it never jumps.
+ */
+export function wheelFactor(
+  event: { deltaY: number; deltaMode: number; ctrlKey: boolean },
+  step: number,
+): number {
+  const pixels = event.deltaY * (event.deltaMode === 1 ? LINE_HEIGHT : 1)
+  const notches = (pixels * (event.ctrlKey ? PINCH_BOOST : 1)) / WHEEL_NOTCH
+  return step ** -between(notches, -1, 1)
+}
+
 /** Zoom by a factor about the center of the area. */
 export function zoomBy(
   view: Viewport,
